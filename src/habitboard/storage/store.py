@@ -1,0 +1,322 @@
+"""Reads and writes the household's data."""
+
+import json
+import sqlite3
+from dataclasses import replace
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+from habitboard.core.habits import Checkbox, Completion, Goal, Habit, Rule, Schedule
+from habitboard.core.household import Avatar, AvatarKind, Household, Person
+from habitboard.storage.codec import (
+    goal_from_json,
+    goal_to_json,
+    moment_from_text,
+    moment_to_text,
+    schedule_from_json,
+    schedule_to_json,
+)
+from habitboard.storage.database import Database
+
+
+class NotFoundError(LookupError):
+    """The person, habit or completion does not exist."""
+
+
+class NotAllowedError(ValueError):
+    """The change does not make sense, such as completing an archived habit."""
+
+
+class Store:
+    def __init__(self, database: Database) -> None:
+        self._db = database
+
+    # Household
+
+    def household(self) -> Household | None:
+        """Return the household, or None before first-run setup."""
+        with self._db.read() as db:
+            row = db.execute("SELECT * FROM household").fetchone()
+        if row is None:
+            return None
+        return Household(
+            row["name"],
+            ZoneInfo(row["time_zone"]),
+            time.fromisoformat(row["day_reset"]),
+            row["locale"],
+            row["week_start"],
+        )
+
+    def save_household(self, household: Household) -> None:
+        with self._db.write() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO household "
+                "(id, name, time_zone, day_reset, locale, week_start) VALUES (1, ?, ?, ?, ?, ?)",
+                (
+                    household.name,
+                    household.time_zone.key,
+                    household.day_reset.isoformat("minutes"),
+                    household.locale,
+                    household.week_start,
+                ),
+            )
+
+    # People
+
+    def people(self, *, include_archived: bool = False) -> list[Person]:
+        with self._db.read() as db:
+            rows = db.execute(
+                "SELECT * FROM people WHERE ? OR archived_at IS NULL ORDER BY sort_order, id",
+                (include_archived,),
+            ).fetchall()
+        return [_person(row) for row in rows]
+
+    def add_person(
+        self, name: str, color: str, avatar: Avatar | None = None, sort_order: int = 0
+    ) -> Person:
+        avatar = avatar or Avatar()
+        with self._db.write() as db:
+            cursor = db.execute(
+                "INSERT INTO people (name, color, avatar, sort_order) VALUES (?, ?, ?, ?)",
+                (name, color, _avatar_json(avatar), sort_order),
+            )
+        return Person(_new_id(cursor), name, color, avatar, sort_order)
+
+    def update_person(self, person: Person) -> None:
+        """Save a person, including archiving or restoring them."""
+        archived_at = moment_to_text(person.archived_at) if person.archived_at else None
+        with self._db.write() as db:
+            cursor = db.execute(
+                "UPDATE people SET name = ?, color = ?, avatar = ?, sort_order = ?, "
+                "archived_at = ? WHERE id = ?",
+                (
+                    person.name,
+                    person.color,
+                    _avatar_json(person.avatar),
+                    person.sort_order,
+                    archived_at,
+                    person.id,
+                ),
+            )
+            if cursor.rowcount == 0:
+                raise NotFoundError(f"person {person.id}")
+
+    # Habits
+
+    def habits(self, *, include_archived: bool = False) -> list[Habit]:
+        with self._db.read() as db:
+            rows = db.execute(
+                "SELECT * FROM habits WHERE ? OR archived_on IS NULL ORDER BY sort_order, id",
+                (include_archived,),
+            ).fetchall()
+            rules: dict[int, list[Rule]] = {}
+            for row in db.execute("SELECT * FROM habit_rules ORDER BY habit_id, effective_from"):
+                rules.setdefault(row["habit_id"], []).append(_rule(row))
+        return [_habit(row, rules[row["id"]]) for row in rows]
+
+    def habit(self, habit_id: int) -> Habit:
+        with self._db.read() as db:
+            return _load_habit(db, habit_id)
+
+    def add_habit(
+        self,
+        name: str,
+        owner_id: int | None,
+        rule: Rule,
+        *,
+        icon: str = "",
+        sort_order: int = 0,
+    ) -> Habit:
+        with self._db.write() as db:
+            if owner_id is not None:
+                _load_person(db, owner_id)
+            cursor = db.execute(
+                "INSERT INTO habits (owner_id, name, icon, sort_order) VALUES (?, ?, ?, ?)",
+                (owner_id, name, icon, sort_order),
+            )
+            habit_id = _new_id(cursor)
+            _save_rule(db, habit_id, rule)
+        return Habit(habit_id, name, owner_id, (rule,), icon, sort_order)
+
+    def update_habit(self, habit: Habit) -> None:
+        """Save the habit's name, icon, order and archive date.
+
+        The owner is fixed, because past completions belong to them. Use `change_rule` for the
+        schedule and goal.
+        """
+        with self._db.write() as db:
+            cursor = db.execute(
+                "UPDATE habits SET name = ?, icon = ?, sort_order = ?, archived_on = ? "
+                "WHERE id = ?",
+                (
+                    habit.name,
+                    habit.icon,
+                    habit.sort_order,
+                    habit.archived_on.isoformat() if habit.archived_on else None,
+                    habit.id,
+                ),
+            )
+            if cursor.rowcount == 0:
+                raise NotFoundError(f"habit {habit.id}")
+
+    def change_rule(self, habit_id: int, today: date, schedule: Schedule, goal: Goal) -> Habit:
+        """Change the schedule or goal from today on, leaving earlier days as they were."""
+        with self._db.write() as db:
+            habit = _load_habit(db, habit_id)
+            if habit.rules[-1].effective_from > today:
+                raise NotAllowedError("the habit has a later rule")
+            _save_rule(db, habit_id, Rule(today, schedule, goal))
+            return _load_habit(db, habit_id)
+
+    # Completions
+
+    def record(self, completion: Completion) -> Completion:
+        """Save a completion and return the one that counts.
+
+        Sending the same ID again returns the first one, even if it was cancelled since. A checkbox
+        that is already done returns the existing completion, so two people tapping it at the same
+        moment on different screens still need only one undo.
+        """
+        with self._db.write() as db:
+            row = db.execute("SELECT * FROM completions WHERE id = ?", (completion.id,)).fetchone()
+            if row:
+                return _completion(row)
+            habit = _load_habit(db, completion.habit_id)
+            rule = habit.rule_on(completion.habit_day)
+            if rule is None:
+                raise NotAllowedError("the habit is not active on that day")
+            if _load_person(db, completion.person_id).archived_at:
+                raise NotAllowedError("the person is archived")
+            if habit.owner_id not in (None, completion.person_id):
+                raise NotAllowedError("a personal habit can only be completed for its owner")
+            if isinstance(rule.goal, Checkbox):
+                completion = replace(completion, amount=1)
+                row = db.execute(
+                    "SELECT * FROM completions "
+                    "WHERE habit_id = ? AND habit_day = ? AND cancelled_at IS NULL",
+                    (completion.habit_id, completion.habit_day.isoformat()),
+                ).fetchone()
+                if row:
+                    return _completion(row)
+            db.execute(
+                "INSERT INTO completions "
+                "(id, habit_id, person_id, habit_day, completed_at, amount) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    completion.id,
+                    completion.habit_id,
+                    completion.person_id,
+                    completion.habit_day.isoformat(),
+                    moment_to_text(completion.completed_at),
+                    completion.amount,
+                ),
+            )
+        return completion
+
+    def cancel(self, completion_id: str, at: datetime) -> Completion:
+        """Undo a completion. Undoing it again changes nothing."""
+        with self._db.write() as db:
+            db.execute(
+                "UPDATE completions SET cancelled_at = ? WHERE id = ? AND cancelled_at IS NULL",
+                (moment_to_text(at), completion_id),
+            )
+            row = db.execute("SELECT * FROM completions WHERE id = ?", (completion_id,)).fetchone()
+            if row is None:
+                raise NotFoundError(f"completion {completion_id}")
+            return _completion(row)
+
+    def completions(
+        self, *, first: date = date.min, last: date = date.max, habit_id: int | None = None
+    ) -> list[Completion]:
+        """Return the completions that count, oldest first."""
+        with self._db.read() as db:
+            rows = db.execute(
+                "SELECT * FROM completions WHERE cancelled_at IS NULL "
+                "AND habit_day BETWEEN ? AND ? AND (? IS NULL OR habit_id = ?) "
+                "ORDER BY habit_day, completed_at, id",
+                (first.isoformat(), last.isoformat(), habit_id, habit_id),
+            ).fetchall()
+        return [_completion(row) for row in rows]
+
+
+def _new_id(cursor: sqlite3.Cursor) -> int:
+    assert cursor.lastrowid is not None
+    return cursor.lastrowid
+
+
+def _load_person(db: sqlite3.Connection, person_id: int) -> Person:
+    row = db.execute("SELECT * FROM people WHERE id = ?", (person_id,)).fetchone()
+    if row is None:
+        raise NotFoundError(f"person {person_id}")
+    return _person(row)
+
+
+def _load_habit(db: sqlite3.Connection, habit_id: int) -> Habit:
+    row = db.execute("SELECT * FROM habits WHERE id = ?", (habit_id,)).fetchone()
+    if row is None:
+        raise NotFoundError(f"habit {habit_id}")
+    rules = db.execute(
+        "SELECT * FROM habit_rules WHERE habit_id = ? ORDER BY effective_from", (habit_id,)
+    )
+    return _habit(row, [_rule(rule) for rule in rules])
+
+
+def _save_rule(db: sqlite3.Connection, habit_id: int, rule: Rule) -> None:
+    db.execute(
+        "INSERT OR REPLACE INTO habit_rules (habit_id, effective_from, schedule, goal) "
+        "VALUES (?, ?, ?, ?)",
+        (
+            habit_id,
+            rule.effective_from.isoformat(),
+            schedule_to_json(rule.schedule),
+            goal_to_json(rule.goal),
+        ),
+    )
+
+
+def _avatar_json(avatar: Avatar) -> str:
+    return json.dumps({"kind": avatar.kind, "value": avatar.value})
+
+
+def _person(row: sqlite3.Row) -> Person:
+    avatar = json.loads(row["avatar"])
+    return Person(
+        row["id"],
+        row["name"],
+        row["color"],
+        Avatar(AvatarKind(avatar["kind"]), avatar["value"]),
+        row["sort_order"],
+        moment_from_text(row["archived_at"]) if row["archived_at"] else None,
+    )
+
+
+def _rule(row: sqlite3.Row) -> Rule:
+    return Rule(
+        date.fromisoformat(row["effective_from"]),
+        schedule_from_json(row["schedule"]),
+        goal_from_json(row["goal"]),
+    )
+
+
+def _habit(row: sqlite3.Row, rules: list[Rule]) -> Habit:
+    return Habit(
+        row["id"],
+        row["name"],
+        row["owner_id"],
+        tuple(rules),
+        row["icon"],
+        row["sort_order"],
+        date.fromisoformat(row["archived_on"]) if row["archived_on"] else None,
+    )
+
+
+def _completion(row: sqlite3.Row) -> Completion:
+    return Completion(
+        row["id"],
+        row["habit_id"],
+        row["person_id"],
+        date.fromisoformat(row["habit_day"]),
+        moment_from_text(row["completed_at"]),
+        row["amount"],
+        moment_from_text(row["cancelled_at"]) if row["cancelled_at"] else None,
+    )
