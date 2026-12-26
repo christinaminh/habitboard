@@ -1,0 +1,158 @@
+"""Habits, their schedules and goals, and completions."""
+
+from collections import Counter
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+
+
+@dataclass(frozen=True)
+class Daily:
+    """Due every day."""
+
+
+@dataclass(frozen=True)
+class Weekdays:
+    """Due on specific weekdays, where Monday is 0."""
+
+    days: frozenset[int]
+
+    def __post_init__(self) -> None:
+        if not self.days or not self.days <= set(range(7)):
+            raise ValueError("choose at least one weekday from 0 (Monday) to 6 (Sunday)")
+
+
+@dataclass(frozen=True)
+class TimesPerWeek:
+    """Due on any `times` days of each week.
+
+    The first day of the week is part of the schedule, so changing the household's locale does not
+    regroup past weeks.
+    """
+
+    times: int
+    week_start: int = 0
+
+    def __post_init__(self) -> None:
+        if not 1 <= self.times <= 7:
+            raise ValueError("times per week must be from 1 to 7")
+        if not 0 <= self.week_start <= 6:
+            raise ValueError("the first day of the week must be from 0 (Monday) to 6 (Sunday)")
+
+    def week_of(self, day: date) -> date:
+        """Return the first day of the week containing a day."""
+        return day - timedelta(days=(day.weekday() - self.week_start) % 7)
+
+
+Schedule = Daily | Weekdays | TimesPerWeek
+
+
+@dataclass(frozen=True)
+class Checkbox:
+    """Done once in a day."""
+
+    @property
+    def target(self) -> int:
+        return 1
+
+
+@dataclass(frozen=True)
+class Count:
+    """Done when the day's amounts add up to the target, such as 8 glasses."""
+
+    target: int
+    unit: str = ""
+
+    def __post_init__(self) -> None:
+        if self.target < 1:
+            raise ValueError("the target must be at least 1")
+
+
+Goal = Checkbox | Count
+
+
+@dataclass(frozen=True)
+class Rule:
+    """A schedule and goal, in force from a day until the next rule."""
+
+    effective_from: date
+    schedule: Schedule
+    goal: Goal
+
+
+@dataclass(frozen=True)
+class Habit:
+    """A habit owned by one person, or shared by the household if `owner_id` is None."""
+
+    id: int
+    name: str
+    owner_id: int | None
+    rules: tuple[Rule, ...]
+    icon: str = ""
+    sort_order: int = 0
+    archived_on: date | None = None
+
+    def __post_init__(self) -> None:
+        starts = [rule.effective_from for rule in self.rules]
+        if not starts:
+            raise ValueError("a habit needs at least one rule")
+        if starts != sorted(set(starts)):
+            raise ValueError("rules must be in date order, with one per day")
+
+    @property
+    def is_shared(self) -> bool:
+        return self.owner_id is None
+
+    @property
+    def started_on(self) -> date:
+        return self.rules[0].effective_from
+
+    def is_active_on(self, day: date) -> bool:
+        return self.started_on <= day and (self.archived_on is None or day <= self.archived_on)
+
+    def rule_on(self, day: date) -> Rule | None:
+        """Return the rule in force on a day, or None if the habit was not active."""
+        if not self.is_active_on(day):
+            return None
+        return next(rule for rule in reversed(self.rules) if rule.effective_from <= day)
+
+
+@dataclass(frozen=True)
+class Completion:
+    """One tap: who did how much of a habit, when, and for which habit day."""
+
+    id: str
+    habit_id: int
+    person_id: int
+    habit_day: date
+    completed_at: datetime
+    amount: int = 1
+    cancelled_at: datetime | None = None
+
+    def __post_init__(self) -> None:
+        if self.amount < 1:
+            raise ValueError("the amount must be at least 1")
+        if self.completed_at.tzinfo is None:
+            raise ValueError("the completion time must have a time zone")
+
+    @property
+    def is_active(self) -> bool:
+        return self.cancelled_at is None
+
+
+def totals_by_day(completions: Iterable[Completion]) -> Counter[date]:
+    """Add up the amounts for each habit day, whoever did them."""
+    totals: Counter[date] = Counter()
+    for completion in completions:
+        if completion.is_active:
+            totals[completion.habit_day] += completion.amount
+    return totals
+
+
+def totals_by_person(completions: Iterable[Completion]) -> Counter[int]:
+    """Add up how much each person did."""
+    totals: Counter[int] = Counter()
+    for completion in completions:
+        if completion.is_active:
+            totals[completion.person_id] += completion.amount
+    return totals

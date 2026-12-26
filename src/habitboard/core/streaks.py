@@ -1,0 +1,207 @@
+"""Outcomes and streaks, always calculated from completions."""
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import date
+from enum import StrEnum
+from itertools import pairwise, takewhile
+
+from habitboard.core.days import ONE_DAY
+from habitboard.core.habits import Habit, Rule, TimesPerWeek, Weekdays
+
+Totals = Mapping[date, int]
+
+
+class Unit(StrEnum):
+    DAY = "day"
+    WEEK = "week"
+
+
+class Outcome(StrEnum):
+    MET = "met"
+    MISSED = "missed"
+    PENDING = "pending"
+    """Still possible to meet."""
+    NEUTRAL = "neutral"
+    """Not met, but too short to be fair, such as the week a habit started."""
+
+
+class DayStatus(StrEnum):
+    DONE = "done"
+    MISSED = "missed"
+    PENDING = "pending"
+    NOT_DUE = "not_due"
+
+
+@dataclass(frozen=True)
+class Period:
+    """A day or week in which a habit was due."""
+
+    start: date
+    end: date
+    unit: Unit
+    outcome: Outcome
+
+
+@dataclass(frozen=True)
+class Streak:
+    current: int
+    longest: int
+    unit: Unit
+
+
+def periods(habit: Habit, totals: Totals, today: date) -> list[Period]:
+    """Return every period the habit has been due, oldest first, up to today."""
+    result: list[Period] = []
+    rules = _merge_weekly_changes(habit.rules)
+    for index, rule in enumerate(rules):
+        ends = [habit.archived_on] if habit.archived_on else []
+        if index + 1 < len(rules):
+            ends.append(rules[index + 1].effective_from - ONE_DAY)
+        end = min(ends, default=None)
+        if isinstance(rule.schedule, TimesPerWeek):
+            result += _weekly_periods(rule, rule.schedule, end, totals, today)
+        else:
+            result += _daily_periods(rule, end, habit.archived_on, totals, today)
+    return result
+
+
+def day_status(habit: Habit, day: date, totals: Totals, today: date) -> DayStatus:
+    """Return how one day should look on the board or in the history."""
+    rule = habit.rule_on(day)
+    if rule is None or day > today:
+        return DayStatus.NOT_DUE
+    if _is_done(rule, day, totals):
+        return DayStatus.DONE
+    if day == habit.archived_on:
+        return DayStatus.NOT_DUE
+    if isinstance(rule.schedule, TimesPerWeek):
+        if day != today:
+            return DayStatus.NOT_DUE
+        week_met = any(
+            p.start <= day <= p.end and p.outcome is Outcome.MET
+            for p in periods(habit, totals, today)
+        )
+        return DayStatus.NOT_DUE if week_met else DayStatus.PENDING
+    if not _is_due(rule, day):
+        return DayStatus.NOT_DUE
+    return DayStatus.PENDING if day == today else DayStatus.MISSED
+
+
+def habit_streak(habit: Habit, totals: Totals, today: date) -> Streak:
+    """Return the habit's streak in days, or in weeks for a times-per-week schedule.
+
+    Switching between the two kinds of schedule starts a new streak.
+    """
+    history = periods(habit, totals, today)
+    unit = history[-1].unit if history else Unit.DAY
+    recent = list(takewhile(lambda p: p.unit is unit, reversed(history)))
+    current, longest = _runs([p.outcome for p in reversed(recent)])
+    return Streak(current, longest, unit)
+
+
+def person_streak(habits: Iterable[tuple[Habit, Totals]], today: date) -> Streak:
+    """Return a person's streak of days on which everything due was done.
+
+    A weekly habit counts on the last day of its week. Days with nothing due are skipped.
+    """
+    by_day: dict[date, list[Outcome]] = {}
+    for habit, totals in habits:
+        for period in periods(habit, totals, today):
+            if period.end <= today:
+                by_day.setdefault(period.end, []).append(period.outcome)
+    current, longest = _runs([_combine(by_day[day]) for day in sorted(by_day)])
+    return Streak(current, longest, Unit.DAY)
+
+
+def _is_done(rule: Rule, day: date, totals: Totals) -> bool:
+    return totals.get(day, 0) >= rule.goal.target
+
+
+def _is_due(rule: Rule, day: date) -> bool:
+    return not isinstance(rule.schedule, Weekdays) or day.weekday() in rule.schedule.days
+
+
+def _days(start: date, end: date) -> list[date]:
+    return [date.fromordinal(n) for n in range(start.toordinal(), end.toordinal() + 1)]
+
+
+def _merge_weekly_changes(rules: Sequence[Rule]) -> list[Rule]:
+    """Judge a week in which a weekly rule changed by its newest rule, not as two part-weeks."""
+    merged = list(rules[:1])
+    for previous, rule in pairwise(rules):
+        old, new = previous.schedule, rule.schedule
+        if (
+            isinstance(old, TimesPerWeek)
+            and isinstance(new, TimesPerWeek)
+            and old.week_start == new.week_start
+        ):
+            start = max(new.week_of(rule.effective_from), merged[-1].effective_from)
+            rule = replace(rule, effective_from=start)
+            if start == merged[-1].effective_from:
+                merged.pop()
+        merged.append(rule)
+    return merged
+
+
+def _daily_periods(
+    rule: Rule, end: date | None, archived_on: date | None, totals: Totals, today: date
+) -> list[Period]:
+    result = []
+    for day in _days(rule.effective_from, min(end or today, today)):
+        if not _is_due(rule, day):
+            continue
+        if _is_done(rule, day, totals):
+            outcome = Outcome.MET
+        elif day == archived_on:
+            outcome = Outcome.NEUTRAL
+        elif day == today:
+            outcome = Outcome.PENDING
+        else:
+            outcome = Outcome.MISSED
+        result.append(Period(day, day, Unit.DAY, outcome))
+    return result
+
+
+def _weekly_periods(
+    rule: Rule, schedule: TimesPerWeek, end: date | None, totals: Totals, today: date
+) -> list[Period]:
+    result = []
+    week = schedule.week_of(rule.effective_from)
+    while week <= today and (end is None or week <= end):
+        week_end = week + 6 * ONE_DAY
+        first = max(week, rule.effective_from)
+        last = min(week_end, end) if end else week_end
+        if first <= today:
+            days = _days(first, last)
+            done = sum(_is_done(rule, day, totals) for day in days if day <= today)
+            left = sum(day >= today and not _is_done(rule, day, totals) for day in days)
+            is_partial = first > week or last < week_end
+            if done >= schedule.times:
+                outcome = Outcome.MET
+            elif done + left >= schedule.times:
+                outcome = Outcome.PENDING
+            else:
+                outcome = Outcome.NEUTRAL if is_partial else Outcome.MISSED
+            result.append(Period(first, last, Unit.WEEK, outcome))
+        week += 7 * ONE_DAY
+    return result
+
+
+def _combine(outcomes: Sequence[Outcome]) -> Outcome:
+    for outcome in (Outcome.MISSED, Outcome.PENDING, Outcome.MET):
+        if outcome in outcomes:
+            return outcome
+    return Outcome.NEUTRAL
+
+
+def _runs(outcomes: Iterable[Outcome]) -> tuple[int, int]:
+    """Return the current and longest runs of MET, broken only by MISSED."""
+    current = longest = 0
+    for outcome in outcomes:
+        if outcome is Outcome.MET:
+            current += 1
+            longest = max(longest, current)
+        elif outcome is Outcome.MISSED:
+            current = 0
+    return current, longest
