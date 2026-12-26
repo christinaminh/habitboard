@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from collections.abc import Iterable
 from dataclasses import replace
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
@@ -177,41 +178,19 @@ class Store:
         that is already done returns the existing completion, so two people tapping it at the same
         moment on different screens still need only one undo.
         """
+        return self.record_all([completion])[0]
+
+    def record_all(self, completions: Iterable[Completion]) -> list[Completion]:
+        """Save many completions together, or none if one is not allowed."""
         with self._db.write() as db:
-            row = db.execute("SELECT * FROM completions WHERE id = ?", (completion.id,)).fetchone()
-            if row:
-                return _completion(row)
-            habit = _load_habit(db, completion.habit_id)
-            rule = habit.rule_on(completion.habit_day)
-            if rule is None:
-                raise NotAllowedError("the habit is not active on that day")
-            if _load_person(db, completion.person_id).archived_at:
-                raise NotAllowedError("the person is archived")
-            if habit.owner_id not in (None, completion.person_id):
-                raise NotAllowedError("a personal habit can only be completed for its owner")
-            if isinstance(rule.goal, Checkbox):
-                completion = replace(completion, amount=1)
-                row = db.execute(
-                    "SELECT * FROM completions "
-                    "WHERE habit_id = ? AND habit_day = ? AND cancelled_at IS NULL",
-                    (completion.habit_id, completion.habit_day.isoformat()),
-                ).fetchone()
-                if row:
-                    return _completion(row)
-            db.execute(
-                "INSERT INTO completions "
-                "(id, habit_id, person_id, habit_day, completed_at, amount) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (
-                    completion.id,
-                    completion.habit_id,
-                    completion.person_id,
-                    completion.habit_day.isoformat(),
-                    moment_to_text(completion.completed_at),
-                    completion.amount,
-                ),
-            )
-        return completion
+            return [_record(db, completion) for completion in completions]
+
+    def completion(self, completion_id: str) -> Completion:
+        with self._db.read() as db:
+            row = db.execute("SELECT * FROM completions WHERE id = ?", (completion_id,)).fetchone()
+        if row is None:
+            raise NotFoundError(f"completion {completion_id}")
+        return _completion(row)
 
     def cancel(self, completion_id: str, at: datetime) -> Completion:
         """Undo a completion. Undoing it again changes nothing."""
@@ -237,6 +216,43 @@ class Store:
                 (first.isoformat(), last.isoformat(), habit_id, habit_id),
             ).fetchall()
         return [_completion(row) for row in rows]
+
+
+def _record(db: sqlite3.Connection, completion: Completion) -> Completion:
+    row = db.execute("SELECT * FROM completions WHERE id = ?", (completion.id,)).fetchone()
+    if row:
+        return _completion(row)
+    habit = _load_habit(db, completion.habit_id)
+    rule = habit.rule_on(completion.habit_day)
+    if rule is None:
+        raise NotAllowedError("the habit is not active on that day")
+    if _load_person(db, completion.person_id).archived_at:
+        raise NotAllowedError("the person is archived")
+    if habit.owner_id not in (None, completion.person_id):
+        raise NotAllowedError("a personal habit can only be completed for its owner")
+    if isinstance(rule.goal, Checkbox):
+        completion = replace(completion, amount=1)
+        row = db.execute(
+            "SELECT * FROM completions "
+            "WHERE habit_id = ? AND habit_day = ? AND cancelled_at IS NULL",
+            (completion.habit_id, completion.habit_day.isoformat()),
+        ).fetchone()
+        if row:
+            return _completion(row)
+    db.execute(
+        "INSERT INTO completions "
+        "(id, habit_id, person_id, habit_day, completed_at, amount) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (
+            completion.id,
+            completion.habit_id,
+            completion.person_id,
+            completion.habit_day.isoformat(),
+            moment_to_text(completion.completed_at),
+            completion.amount,
+        ),
+    )
+    return completion
 
 
 def _new_id(cursor: sqlite3.Cursor) -> int:

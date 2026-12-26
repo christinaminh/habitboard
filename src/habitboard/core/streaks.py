@@ -88,6 +88,34 @@ def day_status(habit: Habit, day: date, totals: Totals, today: date) -> DayStatu
     return DayStatus.PENDING if day == today else DayStatus.MISSED
 
 
+def is_due_today(habit: Habit, totals: Totals, today: date) -> bool:
+    """Whether a habit belongs in today's list.
+
+    A times-per-week habit is only due once it needs every day left in the week.
+    """
+    rule = habit.rule_on(today)
+    if rule is None:
+        return False
+    if _is_done(rule, today, totals):
+        return True
+    if not isinstance(rule.schedule, TimesPerWeek):
+        return _is_due(rule, today)
+    this_week = periods(habit, totals, today)[-1]
+    if this_week.outcome is not Outcome.PENDING:
+        return False
+    done = days_done_this_week(habit, totals, today)
+    return done + (this_week.end - today).days < rule.schedule.times
+
+
+def days_done_this_week(habit: Habit, totals: Totals, today: date) -> int:
+    """Return how many days count towards this week's times-per-week target."""
+    rule = habit.rule_on(today)
+    if rule is None or not isinstance(rule.schedule, TimesPerWeek):
+        return 0
+    this_week = periods(habit, totals, today)[-1]
+    return sum(_is_done(rule, day, totals) for day in _days(this_week.start, today))
+
+
 def habit_streak(habit: Habit, totals: Totals, today: date) -> Streak:
     """Return the habit's streak in days, or in weeks for a times-per-week schedule.
 

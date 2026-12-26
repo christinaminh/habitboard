@@ -101,6 +101,16 @@ def test_retried_tap_counts_once(store: Store) -> None:
     assert totals_by_day(store.completions()) == {TODAY: 2}
 
 
+def test_many_taps_are_saved_together_or_not_at_all(store: Store) -> None:
+    person = store.add_person("Ada", "#336699")
+    habit = store.add_habit("Water", person.id, WATER)
+    good, bad = tap("a", habit.id, person.id), tap("b", 99, person.id)
+
+    with pytest.raises(NotFoundError):
+        store.record_all([good, bad])
+    assert store.completions() == []
+
+
 def test_late_retry_does_not_undo_an_undo(store: Store) -> None:
     person = store.add_person("Ada", "#336699")
     habit = store.add_habit("Water", person.id, WATER)

@@ -22,7 +22,9 @@ from habitboard.core.streaks import (
     Streak,
     Unit,
     day_status,
+    days_done_this_week,
     habit_streak,
+    is_due_today,
     periods,
     person_streak,
 )
@@ -125,6 +127,28 @@ class TestTimesPerWeek:
 
         assert day_status(h, day(1), done(0), day(2)) is DayStatus.NOT_DUE
         assert day_status(h, day(2), done(0), day(2)) is DayStatus.PENDING
+
+
+class TestDueToday:
+    def test_day_schedules(self) -> None:
+        h = habit(Weekdays(frozenset({0})))
+
+        assert is_due_today(h, {}, day(0))
+        assert not is_due_today(h, {}, day(1))
+        assert is_due_today(h, done(1), day(1))
+
+    def test_weekly_is_due_only_when_every_day_left_is_needed(self) -> None:
+        h = habit(TimesPerWeek(3))
+
+        assert not is_due_today(h, done(0), day(4))
+        assert is_due_today(h, done(0), day(5))
+        assert is_due_today(h, done(0, 4), day(4))
+        assert not is_due_today(h, done(0), day(6))
+        assert not is_due_today(h, done(0, 1, 2), day(6))
+
+    def test_days_done_this_week(self) -> None:
+        assert days_done_this_week(habit(TimesPerWeek(3)), done(0, 6, 7, 8), day(9)) == 2
+        assert days_done_this_week(habit(Daily()), done(0), day(0)) == 0
 
 
 class TestRuleChanges:
