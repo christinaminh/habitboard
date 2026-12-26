@@ -25,7 +25,8 @@ packages = ["src/habitboard"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers --import-mode=importlib"
+addopts = "-ra --strict-markers --import-mode=importlib -m 'not browser'"
+markers = ["browser: needs Chrome or Edge; run with -m browser"]
 filterwarnings = ["error"]
 
 [tool.ruff]
@@ -45,6 +46,7 @@ explicit_package_bases = true
 dev = [
     "httpx2>=2.18.2",
     "mypy>=2.5.0",
+    "playwright>=1.66.1",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
     "types-pyyaml>=6.0.12.20261226",

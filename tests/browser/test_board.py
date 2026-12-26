@@ -1,0 +1,122 @@
+import re
+from collections.abc import Iterator
+
+import pytest
+from playwright.sync_api import Locator, Page, expect
+
+from habitboard.service import BoardService
+from tests.browser.conftest import OpenScreen
+from tests.server import running
+
+pytestmark = pytest.mark.browser
+
+DONE = re.compile("is-done")
+
+
+def card(page: Page, name: str) -> Locator:
+    return page.locator(".habit", has_text=name)
+
+
+def tab(page: Page, name: str) -> Locator:
+    return page.locator(".tab", has_text=name)
+
+
+def test_tap_and_undo_appear_on_every_screen(url: str, open_screen: OpenScreen) -> None:
+    pages = [open_screen(f"{url}/screen/living-room#person-1") for _ in range(3)]
+    for page in pages:
+        expect(card(page, "Stretch")).to_be_visible()
+
+    card(pages[0], "Stretch").locator(".habit-main").tap()
+    for page in pages:
+        expect(card(page, "Stretch")).to_have_class(DONE, timeout=1000)
+
+    pages[0].get_by_role("button", name="Undo").tap()
+    for page in pages:
+        expect(card(page, "Stretch")).not_to_have_class(DONE, timeout=1000)
+
+
+def test_two_people_counting_at_once(url: str, open_screen: OpenScreen) -> None:
+    one, two = (open_screen(f"{url}/screen/living-room#person-1") for _ in range(2))
+
+    card(one, "Water").locator(".habit-main").tap()
+    card(two, "Water").locator(".habit-main").tap()
+    card(one, "Water").locator(".habit-main").tap()
+
+    for page in (one, two):
+        expect(card(page, "Water")).to_contain_text("3 of 3 glasses")
+        expect(card(page, "Water")).to_have_class(DONE)
+
+
+def test_shared_habit_asks_who_did_it(url: str, open_screen: OpenScreen) -> None:
+    page = open_screen(f"{url}/screen/living-room")
+
+    card(page, "Plants").locator(".habit-main").tap()
+    page.locator(".picker-person", has_text="Bo").tap()
+
+    expect(card(page, "Plants")).to_contain_text("Done by Bo")
+
+
+def test_screen_returns_to_its_default_person(url: str, open_screen: OpenScreen) -> None:
+    page = open_screen(f"{url}/screen/bedroom")
+    expect(tab(page, "Bo")).to_have_attribute("aria-current", "page")
+
+    tab(page, "Everyone").tap()
+    expect(tab(page, "Everyone")).to_have_attribute("aria-current", "page")
+    expect(tab(page, "Bo")).to_have_attribute("aria-current", "page")
+
+
+def test_new_device_chooses_a_screen_and_remembers_it(url: str, open_screen: OpenScreen) -> None:
+    page = open_screen(url)
+    page.get_by_role("button", name="Kitchen", exact=True).tap()
+    page.get_by_role("button", name="Ada", exact=True).tap()
+    page.get_by_role("button", name="Add this screen").tap()
+
+    expect(page).to_have_url(f"{url}/screen/kitchen")
+    expect(tab(page, "Ada")).to_have_attribute("aria-current", "page")
+    page.goto(url)
+    expect(page).to_have_url(f"{url}/screen/kitchen")
+
+
+def test_phone_does_not_need_a_screen(url: str, open_screen: OpenScreen) -> None:
+    page = open_screen(url)
+    page.get_by_role("button", name="None, this is a phone or computer").tap()
+
+    expect(card(page, "Plants")).to_be_visible()
+    page.reload()
+    expect(card(page, "Plants")).to_be_visible()
+
+
+def test_unknown_screen_can_be_added(url: str, open_screen: OpenScreen) -> None:
+    page = open_screen(f"{url}/screen/play-room")
+
+    expect(page.get_by_label("Screen name")).to_have_value("play room")
+    page.get_by_role("button", name="Add this screen").tap()
+
+    expect(card(page, "Plants")).to_be_visible()
+
+
+@pytest.fixture
+def restartable(service: BoardService) -> Iterator[tuple[str, BoardService]]:
+    with running(service) as url:
+        pass
+    yield url, service
+
+
+def test_recovers_after_the_server_restarts(
+    restartable: tuple[str, BoardService], open_screen: OpenScreen
+) -> None:
+    url, service = restartable
+    port = int(url.rsplit(":", 1)[1])
+    with running(service, port):
+        page = open_screen(f"{url}/screen/living-room#person-1")
+        expect(card(page, "Stretch")).to_be_visible()
+
+    expect(page.get_by_text("Not connected")).to_be_visible()
+    card(page, "Stretch").locator(".habit-main").tap()
+    expect(page.get_by_text("That didn't save")).to_be_visible(timeout=10_000)
+    expect(card(page, "Stretch")).not_to_have_class(DONE)
+
+    service.complete("elsewhere-1", 1, 1)
+    with running(service, port):
+        expect(card(page, "Stretch")).to_have_class(DONE, timeout=8000)
+        expect(page.get_by_text("Not connected")).to_be_hidden()
