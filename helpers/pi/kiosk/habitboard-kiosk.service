@@ -1,0 +1,10 @@
+[Unit]
+Description=Habitboard kiosk browser
+ConditionPathExists=/usr/bin/chromium
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=%h/.config/habitboard/kiosk.env
+ExecStart=%h/.local/bin/habitboard-kiosk
+Restart=always
+RestartSec=3

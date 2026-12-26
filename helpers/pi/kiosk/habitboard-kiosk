@@ -1,0 +1,25 @@
+#!/bin/sh
+# Runs Chromium full-screen at KIOSK_URL. Started by habitboard-kiosk.service.
+set -eu
+
+: "${KIOSK_URL:?KIOSK_URL is not set (see ~/.config/habitboard/kiosk.env)}"
+
+# Hide the pointer via the W-A-h binding that install-kiosk.sh adds to labwc.
+if command -v wtype >/dev/null 2>&1; then
+    (sleep 5; wtype -M logo -M alt -k h -m alt -m logo) || true &
+fi
+
+exec chromium \
+    --kiosk \
+    --ozone-platform=wayland \
+    --user-data-dir="${XDG_STATE_HOME:-$HOME/.local/state}/habitboard/chromium" \
+    --password-store=basic \
+    --no-first-run \
+    --noerrdialogs \
+    --hide-crash-restore-bubble \
+    --disable-pinch \
+    --overscroll-history-navigation=0 \
+    --disable-features=Translate \
+    --disable-component-update \
+    --disable-background-networking \
+    "$KIOSK_URL"

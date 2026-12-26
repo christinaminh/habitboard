@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Habitboard</title>
+<style>
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { display: grid; place-content: center; gap: 1.5rem; text-align: center;
+         background: #14213d; color: #fff; font: 1.5rem/1.4 system-ui, sans-serif;
+         user-select: none; touch-action: none; }
+  h1 { margin: 0; font-size: 3rem; }
+  p { margin: 0; }
+  #time { font-size: 4.5rem; font-variant-numeric: tabular-nums; }
+  .dot { position: fixed; width: 90px; height: 90px; margin: -45px; border-radius: 50%;
+         background: #fca311; opacity: .8; pointer-events: none; }
+</style>
+<h1 id="name"></h1>
+<p id="time"></p>
+<p>Habitboard is coming soon.<br>Touch the screen to test it.</p>
+<p id="touch">Touches: 0 · Most fingers at once: 0</p>
+<script>
+  const el = id => document.getElementById(id);
+  el('name').textContent = new URLSearchParams(location.search).get('name') || 'Habitboard';
+  const tick = () => {
+    el('time').textContent = new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+  };
+  tick(); setInterval(tick, 1000);
+
+  const dots = new Map();
+  let touches = 0, most = 0;
+  const move = e => {
+    const dot = dots.get(e.pointerId);
+    if (dot) { dot.style.left = e.clientX + 'px'; dot.style.top = e.clientY + 'px'; }
+  };
+  const end = e => { dots.get(e.pointerId)?.remove(); dots.delete(e.pointerId); };
+  addEventListener('pointerdown', e => {
+    const dot = document.createElement('div');
+    dot.className = 'dot';
+    document.body.append(dot);
+    dots.set(e.pointerId, dot);
+    move(e);
+    most = Math.max(most, dots.size);
+    el('touch').textContent = `Touches: ${++touches} · Most fingers at once: ${most}`;
+  });
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
+  addEventListener('contextmenu', e => e.preventDefault());
+</script>
+</html>
