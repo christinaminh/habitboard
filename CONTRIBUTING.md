@@ -25,7 +25,12 @@ uv run mypy
 uv run pytest
 ```
 
-CI also runs `shellcheck` on the shell scripts.
+CI also runs `shellcheck` on the shell scripts, and tests in a real browser. To run those, you need
+Chrome, or Edge with `HABITBOARD_TEST_BROWSER=msedge`:
+
+```sh
+uv run pytest -m browser
+```
 
 ## Guidelines
 

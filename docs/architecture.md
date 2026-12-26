@@ -30,6 +30,19 @@ SQLite. Displays are browsers.
 
 See [how days, weeks and streaks work](habit-rules.md) for the rules in `core`.
 
-## Planned design
+## Live updates
 
-- **Sync uses Server-Sent Events.** After reconnecting, a client reloads the full current state.
+- Every screen keeps one Server-Sent Events connection to `/api/v1/events`. The server sends the
+  whole board on connecting, after every change, and when the day resets, so a screen that
+  reconnects is up to date at once.
+- The board has a revision that goes up with every change. Changing something returns the revision
+  that includes it, so a screen never briefly shows an older board after a tap.
+- The server sends a ping every 10 seconds. After 25 seconds of silence, a screen shows that it is
+  not connected and tries again.
+- The board is cached until something changes. Changes must go through `BoardService`, in one server
+  process, or screens will not hear about them.
+
+## Screens
+
+`/screen/bedroom` opens the board as a named screen, with its own default view and idle time. A new
+device that opens `/` is asked which screen it is, and remembers the answer.

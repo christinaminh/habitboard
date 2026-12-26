@@ -10,5 +10,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - Project scaffolding, a server with a health endpoint, and CI.
 - Rules for habit days, schedules, goals and streaks, and a SQLite database with migrations.
 - A REST API and a touch board with person tabs, an overview, undo, and light and dark themes.
+- Live updates on every screen, with a notice when a screen loses its connection.
+- Named screens with their own default view.
 - Settings from a file or environment variables, and a `--demo` mode.
 - A kiosk setup script for Raspberry Pi OS, with a placeholder page that tests touch.
