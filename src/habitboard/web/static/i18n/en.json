@@ -30,7 +30,17 @@
   "who_habit": "{icon} {habit}",
   "cancel": "Cancel",
   "error_save": "That didn't save. Please try again.",
-  "error_load": "Can't reach the Habitboard server. Trying again…",
+  "offline": "Not connected. Trying again…",
+  "loading": "Loading…",
+  "this_screen": "This is the {name} screen. Change",
+  "no_screen": "Set up this device as a screen",
+  "which_screen": "Which screen is this?",
+  "phone": "None, this is a phone or computer",
+  "new_screen": "Add a new screen",
+  "screen_name": "Screen name",
+  "rooms": "Living room|Kitchen|Bedroom|Hallway|Bathroom|Office",
+  "shows": "Usually shows",
+  "add_screen": "Add this screen",
   "setup_title": "Habitboard isn't set up yet",
   "setup_text": "Setup is coming in a later version. To try the board, run: habitboard --demo"
 }

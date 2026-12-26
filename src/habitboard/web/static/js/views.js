@@ -31,12 +31,59 @@ export function tabs(board, selected, actions) {
   ];
 }
 
-export function overview(board, actions) {
+export function overview(board, screen, actions) {
   const shared = board.habits.filter(habit => habit.owner_id === null);
   return [
     h('div', {class: 'people-grid'}, ...board.people.map(p => personCard(p, actions))),
     ...section(t('shared'), shared, board, null, actions),
+    h('button', {class: 'plain', 'data-key': 'change-screen', onclick: actions.chooseScreen},
+      screen ? t('this_screen', {name: screen.name}) : t('no_screen')),
   ];
+}
+
+/** Asks a new device which screen it is. Common rooms need no keyboard. */
+export function chooser(board, slug, actions) {
+  let personId = null;
+  const taken = new Set(board.screens.map(screen => screen.name));
+  const name = h('input', {
+    id: 'screen-name', maxlength: 40, autocomplete: 'off', placeholder: t('screen_name'),
+    'aria-label': t('screen_name'),
+    value: slug ? decodeURIComponent(slug).replaceAll('-', ' ') : '',
+  });
+  const rooms = t('rooms').split('|').filter(room => !taken.has(room));
+  const views = [{id: null, label: t('everyone')},
+    ...board.people.map(p => ({id: p.id, label: p.name}))];
+  const viewButtons = views.map(({id, label}) => h('button', {
+    type: 'button', class: 'chip', 'aria-pressed': String(id === null),
+    onclick: event => {
+      personId = id;
+      for (const button of viewButtons) {
+        button.setAttribute('aria-pressed', String(button === event.currentTarget));
+      }
+    },
+  }, label));
+  return [h('form', {
+    class: 'chooser',
+    onsubmit: event => {
+      event.preventDefault();
+      if (name.value.trim()) actions.addScreen(name.value.trim(), personId);
+      else name.focus();
+    },
+  },
+  h('h2', {}, t('which_screen')),
+  board.screens.length ? h('div', {class: 'chips'}, ...board.screens.map(screen => h('button', {
+    type: 'button', class: 'chip', onclick: () => actions.useScreen(screen.slug),
+  }, screen.name))) : null,
+  h('button', {type: 'button', class: 'chip', onclick: () => actions.useScreen(null)},
+    t('phone')),
+  h('h3', {}, t('new_screen')),
+  name,
+  h('div', {class: 'chips'}, ...rooms.map(room => h('button', {
+    type: 'button', class: 'chip', onclick: () => { name.value = room; },
+  }, room))),
+  h('h3', {}, t('shows')),
+  h('div', {class: 'chips'}, ...viewButtons),
+  h('button', {class: 'primary'}, t('add_screen')))];
 }
 
 export function personView(board, person, actions) {

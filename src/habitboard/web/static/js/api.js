@@ -14,7 +14,8 @@ async function request(path, options = {}) {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new ApiError(response.status, body.error ?? 'unknown');
-  return body;
+  const revision = Number(response.headers.get('Habitboard-Revision')) || 0;
+  return {body, revision};
 }
 
 /** Repeat a request that got no answer. Safe, because the server ignores repeated IDs. */
@@ -33,13 +34,15 @@ export function newId() {
   return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 }
 
-export const getBoard = () => request('/board');
-
-export const complete = body => requestWithRetry('/completions', {
+const post = body => ({
   method: 'POST',
   headers: {'Content-Type': 'application/json'},
   body: JSON.stringify(body),
 });
+
+export const getBoard = () => request('/board');
+export const complete = body => requestWithRetry('/completions', post(body));
+export const addScreen = body => request('/screens', post(body));
 
 export const undo = id => requestWithRetry(`/completions/${encodeURIComponent(id)}`, {
   method: 'DELETE',

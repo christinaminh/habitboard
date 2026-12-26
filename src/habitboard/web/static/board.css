@@ -18,8 +18,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
 
 body {
   display: grid;
-  grid-template: auto 1fr auto / 1fr;
-  grid-template-areas: "header" "main" "people";
+  grid-template: auto auto 1fr auto / 1fr;
+  grid-template-areas: "header" "offline" "main" "people";
   background: var(--bg);
   color: var(--ink);
   font: 1rem/1.35 system-ui, sans-serif;
@@ -200,9 +200,33 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
   .week { gap: .15rem; }
 }
 
+#offline {
+  grid-area: offline; margin: 0 1.1rem .5rem; padding: .7rem 1rem; border-radius: .8rem;
+  background: var(--missed); color: var(--card); font-weight: 700; text-align: center;
+}
+
+/* Choosing a screen */
+.chooser { display: grid; gap: .7rem; max-width: 34rem; margin: 0 auto; }
+.chooser h2, .chooser h3 { margin: .6rem 0 0; }
+.chips { display: flex; flex-wrap: wrap; gap: .6rem; }
+.chip, .primary {
+  min-height: 3.2rem; padding: .5rem 1.1rem; border-radius: .9rem;
+  background: var(--card); font-weight: 600;
+}
+.chip[aria-pressed="true"] { box-shadow: inset 0 0 0 .18rem var(--ink); }
+.primary { background: var(--person); color: var(--on-person); }
+#screen-name {
+  width: 100%; min-height: 3.2rem; padding: .5rem 1rem; border-radius: .9rem;
+  border: .1rem solid var(--line); background: var(--card); color: var(--ink); font: inherit;
+  user-select: text; -webkit-user-select: text;
+}
+
 /* Landscape: people on the left, so habits keep their height. */
 @media (orientation: landscape) and (min-width: 600px) {
-  body { grid-template: auto 1fr / auto 1fr; grid-template-areas: "people header" "people main"; }
+  body {
+    grid-template: auto auto 1fr / auto 1fr;
+    grid-template-areas: "people header" "people offline" "people main";
+  }
   #people {
     flex-direction: column; width: 6.6rem; overflow: hidden auto;
     border-top: 0; border-right: .08rem solid var(--line);
