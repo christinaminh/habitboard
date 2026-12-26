@@ -11,6 +11,7 @@ STATIC = Path(__file__).parent / "static"
 
 def add_pages(app: FastAPI) -> None:
     @app.get("/", include_in_schema=False)
+    @app.get("/screen/{slug}", include_in_schema=False)
     def board() -> FileResponse:
         return FileResponse(STATIC / "index.html")
 

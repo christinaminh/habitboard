@@ -5,11 +5,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-import uvicorn
-
-from habitboard.api.app import create_app
 from habitboard.config import ConfigError, load_config
 from habitboard.demo import load_demo
+from habitboard.server import Server
 from habitboard.service import BoardService
 from habitboard.storage.database import Database, DatabaseError
 from habitboard.storage.store import Store
@@ -44,7 +42,8 @@ def main() -> None:
 
 
 def _serve(database: Database, host: str, port: int) -> None:
-    uvicorn.run(create_app(BoardService(Store(database))), host=host, port=port, access_log=False)
+    print(f"Habitboard is at http://{host}:{port}", flush=True)
+    Server(BoardService(Store(database)), host, port).run()
 
 
 if __name__ == "__main__":

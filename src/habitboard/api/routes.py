@@ -3,10 +3,19 @@
 from importlib.metadata import version
 from typing import Any
 
-from fastapi import APIRouter, FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, FastAPI, Request, Response
+from fastapi.responses import JSONResponse, StreamingResponse
 
-from habitboard.api.models import BoardOut, CompletionIn, CompletionOut, ErrorOut, HealthOut
+from habitboard.api.live import LiveBoard
+from habitboard.api.models import (
+    BoardOut,
+    CompletionIn,
+    CompletionOut,
+    ErrorOut,
+    HealthOut,
+    ScreenIn,
+    ScreenOut,
+)
 from habitboard.service import BoardService, SetupRequiredError
 from habitboard.storage.store import NotAllowedError, NotFoundError
 
@@ -16,7 +25,11 @@ ERRORS: dict[int | str, dict[str, Any]] = {
 }
 
 
-def api_router(service: BoardService) -> APIRouter:
+REVISION_HEADER = "Habitboard-Revision"
+"""On a change, the first board revision that includes it."""
+
+
+def api_router(service: BoardService, live: LiveBoard) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
 
     @router.get("/health", tags=["system"])
@@ -28,17 +41,40 @@ def api_router(service: BoardService) -> APIRouter:
         """Return everything a screen needs to show today."""
         return BoardOut.of(service.board())
 
+    @router.get(
+        "/events",
+        tags=["board"],
+        response_class=StreamingResponse,
+        responses={200: {"content": {"text/event-stream": {}}}},
+    )
+    async def events() -> StreamingResponse:
+        """Stream the board with Server-Sent Events.
+
+        A `board` event carries the same JSON as `GET /board`, sent on connecting and after every
+        change. It is `null` before the household is set up. A `ping` arrives when nothing changes.
+        """
+        return StreamingResponse(live.stream(), media_type="text/event-stream")
+
+    @router.post("/screens", tags=["screens"], status_code=201, responses=ERRORS)
+    def add_screen(body: ScreenIn, response: Response) -> ScreenOut:
+        """Register a screen, such as a tablet in the kitchen."""
+        screen = ScreenOut.of(service.add_screen(body.name, body.default_person_id))
+        response.headers[REVISION_HEADER] = str(service.revision)
+        return screen
+
     @router.post("/completions", tags=["completions"], responses=ERRORS)
-    def complete(body: CompletionIn) -> CompletionOut:
+    def complete(body: CompletionIn, response: Response) -> CompletionOut:
         """Mark a habit done, or add to a count."""
-        return CompletionOut.of(
-            service.complete(body.id, body.habit_id, body.person_id, body.amount, body.day)
-        )
+        saved = service.complete(body.id, body.habit_id, body.person_id, body.amount, body.day)
+        response.headers[REVISION_HEADER] = str(service.revision)
+        return CompletionOut.of(saved)
 
     @router.delete("/completions/{completion_id}", tags=["completions"], responses=ERRORS)
-    def undo(completion_id: str) -> CompletionOut:
+    def undo(completion_id: str, response: Response) -> CompletionOut:
         """Undo a completion. Repeating it is safe."""
-        return CompletionOut.of(service.undo(completion_id))
+        cancelled = service.undo(completion_id)
+        response.headers[REVISION_HEADER] = str(service.revision)
+        return CompletionOut.of(cancelled)
 
     return router
 

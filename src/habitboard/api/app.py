@@ -1,10 +1,12 @@
 """Application factory."""
 
-from collections.abc import Awaitable, Callable
 from importlib.metadata import version
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from habitboard.api.live import LiveBoard
 from habitboard.api.routes import add_error_handlers, api_router
 from habitboard.service import BoardService
 from habitboard.web.pages import add_pages
@@ -18,7 +20,25 @@ SECURITY_HEADERS = {
 }
 
 
-def create_app(service: BoardService) -> FastAPI:
+class HeadersMiddleware:
+    """Adds headers without buffering, so live updates are sent straight away."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.update(SECURITY_HEADERS)
+                # Browsers revalidate, so an upgrade shows up on every screen at the next load.
+                headers.setdefault("Cache-Control", "no-cache")
+            await send(message)
+
+        await self._app(scope, receive, send_with_headers)
+
+
+def create_app(service: BoardService, live: LiveBoard | None = None) -> FastAPI:
     app = FastAPI(
         title="Habitboard",
         version=version("habitboard"),
@@ -27,17 +47,8 @@ def create_app(service: BoardService) -> FastAPI:
         redoc_url=None,
     )
 
-    @app.middleware("http")
-    async def add_headers(
-        request: Request, call_next: Callable[[Request], Awaitable[Response]]
-    ) -> Response:
-        response = await call_next(request)
-        response.headers.update(SECURITY_HEADERS)
-        # Browsers revalidate, so an upgrade shows up on every screen at the next load.
-        response.headers.setdefault("Cache-Control", "no-cache")
-        return response
-
-    app.include_router(api_router(service))
+    app.add_middleware(HeadersMiddleware)
+    app.include_router(api_router(service, live or LiveBoard(service)))
     add_error_handlers(app)
     add_pages(app)
     return app

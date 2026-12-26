@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import replace
 from datetime import date, datetime, time
@@ -9,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from habitboard.core.habits import Checkbox, Completion, Goal, Habit, Rule, Schedule
 from habitboard.core.household import Avatar, AvatarKind, Household, Person
+from habitboard.core.screens import Screen, make_slug
 from habitboard.storage.codec import (
     goal_from_json,
     goal_to_json,
@@ -26,6 +28,9 @@ class NotFoundError(LookupError):
 
 class NotAllowedError(ValueError):
     """The change does not make sense, such as completing an archived habit."""
+
+
+MAX_SCREENS = 50
 
 
 class Store:
@@ -101,6 +106,30 @@ class Store:
             )
             if cursor.rowcount == 0:
                 raise NotFoundError(f"person {person.id}")
+
+    # Screens
+
+    def screens(self) -> list[Screen]:
+        with self._db.read() as db:
+            rows = db.execute("SELECT * FROM screens ORDER BY name, id").fetchall()
+        return [_screen(row) for row in rows]
+
+    def add_screen(
+        self, name: str, default_person_id: int | None = None, idle_seconds: int = 60
+    ) -> Screen:
+        with self._db.write() as db:
+            if default_person_id is not None:
+                _load_person(db, default_person_id)
+            taken = [row["slug"] for row in db.execute("SELECT slug FROM screens")]
+            if len(taken) >= MAX_SCREENS:
+                raise NotAllowedError(f"there are already {MAX_SCREENS} screens")
+            slug = make_slug(name, taken)
+            cursor = db.execute(
+                "INSERT INTO screens (slug, name, default_person_id, idle_seconds) "
+                "VALUES (?, ?, ?, ?)",
+                (slug, name, default_person_id, idle_seconds),
+            )
+        return Screen(_new_id(cursor), slug, name, default_person_id, idle_seconds)
 
     # Habits
 
@@ -204,6 +233,17 @@ class Store:
                 raise NotFoundError(f"completion {completion_id}")
             return _completion(row)
 
+    def daily_totals(self) -> dict[int, Counter[date]]:
+        """Return each habit's total for each day, whoever did it."""
+        totals: dict[int, Counter[date]] = {}
+        with self._db.read() as db:
+            for habit_id, day, amount in db.execute(
+                "SELECT habit_id, habit_day, SUM(amount) FROM completions "
+                "WHERE cancelled_at IS NULL GROUP BY habit_id, habit_day"
+            ):
+                totals.setdefault(habit_id, Counter())[date.fromisoformat(day)] = amount
+        return totals
+
     def completions(
         self, *, first: date = date.min, last: date = date.max, habit_id: int | None = None
     ) -> list[Completion]:
@@ -303,6 +343,12 @@ def _person(row: sqlite3.Row) -> Person:
         Avatar(AvatarKind(avatar["kind"]), avatar["value"]),
         row["sort_order"],
         moment_from_text(row["archived_at"]) if row["archived_at"] else None,
+    )
+
+
+def _screen(row: sqlite3.Row) -> Screen:
+    return Screen(
+        row["id"], row["slug"], row["name"], row["default_person_id"], row["idle_seconds"]
     )
 
 

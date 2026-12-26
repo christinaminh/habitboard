@@ -177,3 +177,31 @@ def test_demo_household(client: TestClient, store: Store, clock: Clock) -> None:
     assert [p["name"] for p in board["people"]] == ["Ada", "Bo", "Kit"]
     assert any(d["status"] == "missed" for h in board["habits"] for d in h["recent"])
     assert any(h["owner_id"] is None for h in board["habits"])
+
+
+def test_board_is_rebuilt_only_after_a_change(client: TestClient, home: Home) -> None:
+    def revision() -> int:
+        return int(client.get("/api/v1/board").json()["revision"])
+
+    before = revision()
+    assert revision() == before
+
+    tap(client, "a", home.stretch, home.ada)
+    assert revision() > before
+
+
+def test_adding_screens(client: TestClient, home: Home) -> None:
+    def add(**body: Any) -> Any:
+        return client.post("/api/v1/screens", json=body)
+
+    assert add(name=" Living room ").json()["slug"] == "living-room"
+    assert add(name="Bedroom", default_person_id=home.bo).status_code == 201
+    assert add(name="Bedroom", default_person_id=99).status_code == 404
+    assert add(name="  ").status_code == 422
+
+    screens = client.get("/api/v1/board").json()["screens"]
+    assert [(s["name"], s["default_person_id"]) for s in screens] == [
+        ("Bedroom", home.bo),
+        ("Living room", None),
+    ]
+    assert client.get("/screen/bedroom").status_code == 200

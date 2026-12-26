@@ -3,10 +3,11 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from habitboard.core.habits import Checkbox, Completion, Count, Daily, TimesPerWeek, Weekdays
 from habitboard.core.household import AvatarKind
+from habitboard.core.screens import Screen
 from habitboard.core.streaks import DayStatus, Streak, Unit
 from habitboard.service import Board, HabitToday, PersonToday
 
@@ -164,17 +165,45 @@ class HabitOut(BaseModel):
         )
 
 
+class ScreenOut(BaseModel):
+    id: int
+    slug: str = Field(description="Used in the screen's address, /screen/{slug}")
+    name: str
+    default_person_id: int | None = Field(description="Null shows everyone")
+    idle_seconds: int = Field(description="Time without a touch before the default view returns")
+
+    @classmethod
+    def of(cls, screen: Screen) -> "ScreenOut":
+        return cls(
+            id=screen.id,
+            slug=screen.slug,
+            name=screen.name,
+            default_person_id=screen.default_person_id,
+            idle_seconds=screen.idle_seconds,
+        )
+
+
+class ScreenIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=40)
+    default_person_id: int | None = None
+
+
 class BoardOut(BaseModel):
+    revision: int = Field(description="Goes up with every change")
     household: HouseholdOut
     day: date
     day_ends_at: datetime
     people: list[PersonOut]
     habits: list[HabitOut]
+    screens: list[ScreenOut]
 
     @classmethod
     def of(cls, board: Board) -> "BoardOut":
         household = board.household
         return cls(
+            revision=board.revision,
             household=HouseholdOut(
                 name=household.name,
                 time_zone=household.time_zone.key,
@@ -185,6 +214,7 @@ class BoardOut(BaseModel):
             day_ends_at=board.day_ends_at,
             people=[PersonOut.of(p) for p in board.people],
             habits=[HabitOut.of(h) for h in board.habits],
+            screens=[ScreenOut.of(s) for s in board.screens],
         )
 
 

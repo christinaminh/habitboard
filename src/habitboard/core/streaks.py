@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from enum import StrEnum
 from itertools import pairwise, takewhile
+from typing import NamedTuple
 
 from habitboard.core.days import ONE_DAY
 from habitboard.core.habits import Habit, Rule, TimesPerWeek, Weekdays
@@ -33,8 +34,7 @@ class DayStatus(StrEnum):
     NOT_DUE = "not_due"
 
 
-@dataclass(frozen=True)
-class Period:
+class Period(NamedTuple):
     """A day or week in which a habit was due."""
 
     start: date

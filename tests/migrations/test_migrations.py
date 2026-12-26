@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from habitboard.core.habits import totals_by_day
+from habitboard.core.screens import Screen
 from habitboard.core.streaks import habit_streak
 from habitboard.storage.database import Database, DatabaseError, Migration, load_migrations
 from habitboard.storage.store import Store
@@ -59,6 +60,8 @@ def test_upgrade_keeps_data_and_matches_a_new_install(
     stretch = store.habits()[0]
     totals = totals_by_day(store.completions(habit_id=stretch.id))
     assert habit_streak(stretch, totals, date(2026, 6, 3)).current == 3
+    if dump.stem >= "v0002":
+        assert store.screens() == [Screen(1, "kitchen", "Kitchen", 1, 90)]
 
 
 def test_migrating_twice_changes_nothing(database: Database) -> None:
