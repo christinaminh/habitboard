@@ -1,0 +1,214 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#e6ebf0, #10161d);
+  --card: light-dark(#fff, #1b242e);
+  --ink: light-dark(#17222e, #e8edf2);
+  --muted: light-dark(#51606f, #a3b1bf);
+  --line: light-dark(#c3ccd6, #3a4755);
+  --missed: light-dark(#b3261e, #ff9d94);
+  --person: #1f4e79;
+  --on-person: #fff;
+  /* Big enough to read from a step away on a wall screen, normal size on a phone. */
+  font-size: clamp(16px, 3.1vmin, 25px);
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body { height: 100%; margin: 0; overflow: hidden; }
+
+body {
+  display: grid;
+  grid-template: auto 1fr auto / 1fr;
+  grid-template-areas: "header" "main" "people";
+  background: var(--bg);
+  color: var(--ink);
+  font: 1rem/1.35 system-ui, sans-serif;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: .2rem solid var(--ink); outline-offset: .15rem; }
+.muted { color: var(--muted); }
+
+#header {
+  grid-area: header;
+  display: flex; align-items: baseline; justify-content: space-between; gap: 1rem;
+  padding: max(.9rem, env(safe-area-inset-top)) 1.1rem .5rem;
+}
+#header:empty { display: none; }
+h1 { margin: 0; font-size: 1.7rem; line-height: 1.1; }
+h1 small { margin-left: .5rem; font-size: 1.1rem; font-weight: 400; color: var(--muted); }
+#clock { font-size: 1.35rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+#main {
+  grid-area: main;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  padding: .4rem 1.1rem 5rem;
+  outline: none;
+}
+#main::-webkit-scrollbar { display: none; }
+h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
+
+.people-grid, .habits { display: grid; gap: .6rem; }
+.people-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.habits { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
+
+.avatar {
+  display: grid; place-content: center; flex: none;
+  width: 2.6rem; height: 2.6rem; border-radius: 50%;
+  background: var(--person); color: var(--on-person);
+  font-size: 1.3rem; font-weight: 700; line-height: 1;
+}
+.avatar.everyone {
+  grid-template-columns: repeat(2, .8rem); gap: .2rem;
+  background: var(--card); box-shadow: inset 0 0 0 .1rem var(--line);
+}
+.avatar.everyone i { width: .8rem; height: .8rem; border-radius: 50%; background: var(--person); }
+
+/* Rings and check marks */
+.ring { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 3.5; }
+.ring-track { stroke: var(--line); }
+.ring-value {
+  stroke: light-dark(var(--person), color-mix(in srgb, var(--person) 60%, white));
+  stroke-linecap: round; transition: stroke-dasharray .25s;
+}
+.check { width: 55%; }
+.check path {
+  fill: none; stroke: currentColor; stroke-width: 3.2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* Overview */
+.person-card {
+  display: flex; align-items: center; gap: 1rem;
+  min-height: 6rem; padding: .8rem 1rem; border-radius: 1rem;
+  background: var(--card); text-align: left;
+}
+.ring-box { position: relative; flex: none; width: 4.4rem; height: 4.4rem; }
+.ring-box .avatar { position: absolute; inset: .75rem; width: auto; height: auto; }
+.card-text { display: grid; }
+.card-text strong { font-size: 1.3rem; }
+
+/* One person */
+.person-summary {
+  display: grid; grid-template-columns: auto 1fr; column-gap: .8rem; align-items: center;
+}
+.person-summary .avatar { grid-row: span 2; width: 3.4rem; height: 3.4rem; font-size: 1.7rem; }
+.person-summary h2 { margin: 0; font-size: 1.4rem; line-height: 1.2; grid-column: 2; }
+.person-summary p { margin: 0; grid-column: 2; }
+.person-summary p + p { grid-column: 2; }
+
+/* Habits */
+.habit {
+  display: flex; border-radius: 1rem; background: var(--card); overflow: hidden;
+  transition: background-color .2s;
+}
+.habit-main {
+  flex: 1; min-width: 0;
+  display: grid; grid-template-columns: 2.2rem minmax(0, 1fr) 3.2rem; align-items: center; gap: .8rem;
+  min-height: 5.4rem; padding: .7rem .9rem; text-align: left;
+}
+.habit-main:active, .person-card:active, .tab:active, .picker-person:active { opacity: .7; }
+.habit-icon { font-size: 1.8rem; text-align: center; line-height: 1; }
+.habit-text { display: grid; gap: .1rem; min-width: 0; }
+.habit-text strong { font-size: 1.15rem; line-height: 1.2; overflow-wrap: anywhere; }
+.habit-text .muted { font-size: .9rem; }
+.mark { position: relative; display: grid; place-items: center; width: 3.2rem; height: 3.2rem; }
+.mark > * { grid-area: 1 / 1; }
+.plus { font-size: 1.7rem; line-height: 1; color: var(--muted); }
+.minus {
+  flex: none; width: 3.4rem; font-size: 1.8rem;
+  border-left: .1rem solid var(--line); color: var(--muted);
+}
+.habit.is-done { background: var(--person); color: var(--on-person); }
+.habit.is-done .muted, .habit.is-done .minus { color: inherit; }
+.habit.is-done .ring circle { stroke: currentColor; }
+
+/* The last 7 days. Shape shows the state as well as color. */
+.week { display: flex; gap: .25rem; margin-top: .25rem; }
+.day {
+  display: grid; place-content: center; flex: 0 1 1.45rem; min-width: 0; aspect-ratio: 1;
+  border-radius: 50%;
+  font-size: .75rem; font-style: normal; font-weight: 600; line-height: 1;
+}
+.day.done { background: var(--person); color: var(--on-person); }
+.day.missed {
+  border: .12rem dashed var(--missed); color: var(--missed); text-decoration: line-through;
+}
+.day.pending { border: .12rem solid var(--muted); }
+.day.not_due { color: var(--muted); }
+.is-done .day { color: inherit; border-color: currentColor; }
+.is-done .day.done { background: var(--on-person); color: var(--person); }
+
+/* People tabs */
+#people {
+  grid-area: people;
+  display: flex; gap: .3rem; overflow-x: auto; scrollbar-width: none;
+  padding: .4rem .6rem max(.4rem, env(safe-area-inset-bottom));
+  background: var(--card); border-top: .08rem solid var(--line);
+}
+#people:empty { display: none; }
+.tab {
+  flex: 1 0 4.6rem; display: grid; justify-items: center; gap: .2rem;
+  padding: .45rem .3rem; border-radius: .9rem;
+}
+.tab-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab[aria-current] { background: var(--bg); box-shadow: inset 0 0 0 .15rem
+  light-dark(var(--person), color-mix(in srgb, var(--person) 60%, white)); }
+.tab[aria-current] .tab-name { font-weight: 700; }
+
+#toast {
+  position: fixed; left: 50%; bottom: 6.4rem; transform: translateX(-50%);
+  display: none; align-items: center; gap: .5rem;
+  width: max-content; max-width: calc(100vw - 2rem);
+  padding: .35rem .5rem .35rem 1.2rem; border-radius: 1rem;
+  background: var(--ink); color: var(--bg); box-shadow: 0 .3rem 1.2rem #0005;
+}
+#toast.visible { display: flex; }
+#toast span { padding: .6rem .7rem .6rem 0; }
+#toast button {
+  min-height: 3rem; padding: 0 1.1rem; border-radius: .8rem;
+  background: var(--bg); color: var(--ink); font-weight: 700;
+}
+
+#picker {
+  width: min(30rem, calc(100vw - 2rem)); padding: 1.3rem; border: 0; border-radius: 1.3rem;
+  background: var(--card); color: var(--ink); text-align: center;
+}
+#picker::backdrop { background: #0009; }
+#picker p, #picker h2 { margin: 0 0 .4rem; }
+.picker-people {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: .6rem;
+  margin: 1rem 0;
+}
+.picker-person {
+  display: grid; justify-items: center; gap: .5rem; padding: 1rem .5rem;
+  border-radius: 1rem; background: var(--bg); font-weight: 700;
+}
+.picker-person .avatar { width: 4rem; height: 4rem; font-size: 2rem; }
+.plain { width: 100%; min-height: 3.2rem; border-radius: .8rem; color: var(--muted); }
+
+.message { display: grid; place-content: center; min-height: 80vh; text-align: center; }
+
+@media (max-width: 420px) {
+  h1 small { display: block; margin: .1rem 0 0; }
+  .habit-main { gap: .55rem; padding: .7rem; }
+  .minus { width: 3rem; }
+  .week { gap: .15rem; }
+}
+
+/* Landscape: people on the left, so habits keep their height. */
+@media (orientation: landscape) and (min-width: 600px) {
+  body { grid-template: auto 1fr / auto 1fr; grid-template-areas: "people header" "people main"; }
+  #people {
+    flex-direction: column; width: 6.6rem; overflow: hidden auto;
+    border-top: 0; border-right: .08rem solid var(--line);
+  }
+  .tab { flex: none; }
+  #toast { bottom: 1.2rem; }
+}
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
