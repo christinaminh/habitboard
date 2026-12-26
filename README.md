@@ -1,0 +1,36 @@
+# Habitboard
+
+A self-hosted household habit board. Touchscreens in different rooms show the same board, anyone
+can tap a habit to mark it done, and every screen updates right away.
+
+> **Status: early development.** There is nothing to install yet. The first release will be v0.1.0.
+
+## Goals
+
+- **Private and local.** One install per household on your own network. No cloud, accounts,
+  telemetry, or internet calls while it runs.
+- **For the whole household.** Personal and shared habits, streaks, history, and one-tap switching
+  between people.
+- **Any screen.** Raspberry Pi kiosks, wall tablets, phones, and desktop browsers.
+- **Light.** The server is designed to share a Raspberry Pi 4 or 5 with other services.
+- **Open.** A documented REST API and a versioned JSON export format.
+
+## Planned hardware support
+
+- **Server:** 64-bit Linux, tested on Raspberry Pi OS (arm64) and Debian or Ubuntu (x86_64).
+- **Displays:** any device with a modern browser.
+
+## Security
+
+Anyone on your home network can use the board. That is by design, so marking a habit takes one tap.
+**Do not expose Habitboard to the internet.** For access away from home, use a VPN such as
+WireGuard or Tailscale. See [SECURITY.md](SECURITY.md) to report a vulnerability.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup and
+[docs/architecture.md](docs/architecture.md) for how the code is organized.
+
+## License
+
+[MIT](LICENSE)
