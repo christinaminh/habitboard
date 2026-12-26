@@ -1,16 +1,50 @@
 """Command-line entry point."""
 
 import argparse
+import sys
+import tempfile
+from pathlib import Path
 
 import uvicorn
+
+from habitboard.api.app import create_app
+from habitboard.config import ConfigError, load_config
+from habitboard.demo import load_demo
+from habitboard.service import BoardService
+from habitboard.storage.database import Database, DatabaseError
+from habitboard.storage.store import Store
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="habitboard", description="Run the Habitboard server.")
-    parser.add_argument("--host", default="127.0.0.1", help="address to listen on")
-    parser.add_argument("--port", type=int, default=8080, help="port to listen on")
+    parser.add_argument("--config", type=Path, help="settings file (see config.example.yaml)")
+    parser.add_argument("--host", help="address to listen on")
+    parser.add_argument("--port", type=int, help="port to listen on")
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="show a made-up household; changes are lost when the server stops",
+    )
     args = parser.parse_args()
-    uvicorn.run("habitboard.api.app:create_app", factory=True, host=args.host, port=args.port)
+    try:
+        config = load_config(args.config)
+        host, port = args.host or config.host, args.port or config.port
+        if args.demo:
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+                database = Database(Path(folder) / "demo.db")
+                database.migrate()
+                load_demo(Store(database))
+                _serve(database, host, port)
+        else:
+            database = Database(config.database_path)
+            database.migrate()
+            _serve(database, host, port)
+    except (ConfigError, DatabaseError) as error:
+        sys.exit(f"habitboard: {error}")
+
+
+def _serve(database: Database, host: str, port: int) -> None:
+    uvicorn.run(create_app(BoardService(Store(database))), host=host, port=port, access_log=False)
 
 
 if __name__ == "__main__":

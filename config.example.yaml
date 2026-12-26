@@ -1,0 +1,11 @@
+# Habitboard server settings. Copy this file to config.yaml and change what you need.
+# Each setting can also be an environment variable, such as HABITBOARD_PORT=8080.
+
+# Address to listen on. Use 0.0.0.0 to let other devices on your home network connect.
+# Never expose Habitboard to the internet.
+host: 127.0.0.1
+
+port: 8080
+
+# Where the database is stored.
+data_dir: data
