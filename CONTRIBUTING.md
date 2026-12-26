@@ -8,10 +8,11 @@ Install [Git](https://git-scm.com) and [uv](https://docs.astral.sh/uv/), then ru
 
 ```sh
 uv sync
-uv run habitboard
+uv run habitboard --demo
 ```
 
-The server listens on <http://127.0.0.1:8080>. Try `/api/v1/health`.
+The board is at <http://127.0.0.1:8080>. The front end is plain JavaScript and CSS with no build step,
+so reload the page to see changes to files in `src/habitboard/web/static/`.
 
 ## Checks
 
@@ -29,6 +30,7 @@ CI also runs `shellcheck` on the shell scripts.
 ## Guidelines
 
 - Keep business logic in `core/`, pure and unit-tested. See [the architecture](docs/architecture.md).
+- Put text people see in `web/static/i18n/en.json`, not in the code.
 - Keep dependencies few. Explain any new one in the pull request, and check that its license is
   compatible with MIT.
 - Use [Conventional Commits](https://www.conventionalcommits.org), for example

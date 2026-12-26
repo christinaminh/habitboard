@@ -3,7 +3,18 @@
 A self-hosted household habit board. Touchscreens in different rooms show the same board, anyone
 can tap a habit to mark it done, and every screen updates right away.
 
-> **Status: early development.** There is nothing to install yet. The first release will be v0.1.0.
+> **Status: early development.** The board works with demo data, but there is no installer, setup or
+> admin area yet. The first release will be v0.1.0.
+
+## Try the demo
+
+With [uv](https://docs.astral.sh/uv/) installed, run this in a copy of the repository:
+
+```sh
+uv run habitboard --demo
+```
+
+Then open <http://127.0.0.1:8080>. The household is made up, and changes are lost when you stop it.
 
 ## Goals
 

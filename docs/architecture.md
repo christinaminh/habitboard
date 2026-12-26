@@ -7,7 +7,8 @@ SQLite. Displays are browsers.
 |---|---|
 | `src/habitboard/core/` | Pure logic: people, habits, schedules, day boundaries, streaks |
 | `src/habitboard/storage/` | SQLite, migrations, backups, export and import |
-| `src/habitboard/api/` | REST API and live updates |
+| `src/habitboard/service.py` | What the board shows and does, combining `core` and `storage` |
+| `src/habitboard/api/` | REST API and live updates. The schema is at `/openapi.json` |
 | `src/habitboard/web/` | Board and admin UI, translations |
 | `helpers/pi/` | Optional Raspberry Pi kiosk and backlight helpers |
 
