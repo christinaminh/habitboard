@@ -7,7 +7,7 @@ export function connect({onBoard, onStatus}) {
   let source;
   let silence;
   let retry;
-  let version = null;
+  let page = null;
 
   function heard() {
     clearTimeout(silence);
@@ -30,10 +30,10 @@ export function connect({onBoard, onStatus}) {
     clearTimeout(silence);
     silence = setTimeout(lost, SILENCE_MS);
     source.addEventListener('hello', event => {
-      const latest = JSON.parse(event.data).version;
+      const latest = JSON.parse(event.data).page;
       // After an upgrade, load the new page so every screen matches the server.
-      if (version !== null && version !== latest) location.reload();
-      version = latest;
+      if (page !== null && page !== latest) location.reload();
+      page = latest;
       heard();
     });
     source.addEventListener('ping', heard);

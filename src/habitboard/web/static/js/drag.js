@@ -111,11 +111,13 @@ export function draggable(list, {handle, ignore, onEnd}) {
     if (handle) begin();
     else hold = setTimeout(begin, HOLD_MS);
   });
-  // Otherwise the browser would scroll, or open its own menu.
-  list.addEventListener('touchmove', event => { if (dragged) event.preventDefault(); }, {passive: false});
   list.addEventListener('contextmenu', event => event.preventDefault());
   return list;
 }
+
+// Otherwise the browser would scroll. This has to be here before a touch begins, and on the whole
+// document: Chromium on a Raspberry Pi ignores one on a list that was just drawn.
+document.addEventListener('touchmove', event => { if (dragged) event.preventDefault(); }, {passive: false});
 
 addEventListener('click', event => {
   if (performance.now() > ignoreClicksUntil) return;

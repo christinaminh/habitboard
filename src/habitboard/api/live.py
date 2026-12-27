@@ -4,12 +4,12 @@ import asyncio
 import json
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
-from importlib.metadata import version
 
 from starlette.concurrency import run_in_threadpool
 
 from habitboard.api.models import BoardOut
 from habitboard.service import BoardService, SetupRequiredError
+from habitboard.web.pages import page_version
 
 PING_SECONDS = 10
 """Screens treat a longer silence as a lost connection, so keep this below theirs."""
@@ -23,6 +23,7 @@ class LiveBoard:
         self._ping_seconds = ping_seconds
         self._waiting: set[Callable[[], None]] = set()
         self._closed = False
+        self._page = page_version()
         self._json: tuple[int, str] = (0, "")
         service.on_change(self._notify)
 
@@ -37,7 +38,7 @@ class LiveBoard:
 
         self._waiting.add(wake)
         try:
-            yield _event("hello", json.dumps({"version": version("habitboard")}))
+            yield _event("hello", json.dumps({"page": self._page}))
             sent = 0
             while not self._closed:
                 changed.clear()

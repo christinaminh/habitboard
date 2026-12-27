@@ -1,5 +1,6 @@
 """Serves the board, the admin page and their static files."""
 
+from hashlib import sha256
 from pathlib import Path
 
 from fastapi import FastAPI, Response
@@ -9,6 +10,15 @@ from fastapi.staticfiles import StaticFiles
 from habitboard.storage.store import Store
 
 STATIC = Path(__file__).parent / "static"
+
+
+def page_version(static: Path = STATIC) -> str:
+    """Identify the page files, so that open screens notice when an upgrade changes them."""
+    digest = sha256()
+    for file in sorted(path for path in static.rglob("*") if path.is_file()):
+        digest.update(file.relative_to(static).as_posix().encode() + b"\0")
+        digest.update(sha256(file.read_bytes()).digest())
+    return digest.hexdigest()[:16]
 
 
 def add_pages(app: FastAPI, store: Store) -> None:
