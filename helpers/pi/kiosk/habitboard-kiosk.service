@@ -1,6 +1,7 @@
 [Unit]
 Description=Habitboard kiosk browser
 ConditionPathExists=/usr/bin/chromium
+Wants=habitboard-backlight.service
 StartLimitIntervalSec=0
 
 [Service]

@@ -20,7 +20,7 @@ from habitboard.core.habits import (
 )
 from habitboard.core.household import AvatarKind
 from habitboard.core.reasons import STUDIES, Topic
-from habitboard.core.screens import Screen
+from habitboard.core.screens import Night, NightMode, Screen
 from habitboard.core.streaks import Consistency, DayStatus, Streak, Unit
 from habitboard.core.timing import Suggestion
 from habitboard.service import Board, HabitHistory, HabitToday, PersonToday, Progress
@@ -254,12 +254,32 @@ class HabitOut(BaseModel):
         )
 
 
+class NightModel(BaseModel):
+    """What a screen does at night, in the household's time zone."""
+
+    mode: NightMode
+    starts_at: time = Field(description="Such as 22:00")
+    ends_at: time = Field(description="If this is the same as starts_at, it is always night")
+
+    @classmethod
+    def of(cls, night: Night) -> "NightModel":
+        return cls(mode=night.mode, starts_at=night.starts_at, ends_at=night.ends_at)
+
+    def to_night(self) -> Night:
+        starts, ends = (
+            moment.replace(second=0, microsecond=0, tzinfo=None)
+            for moment in (self.starts_at, self.ends_at)
+        )
+        return Night(self.mode, starts, ends)
+
+
 class ScreenOut(BaseModel):
     id: int
     slug: str = Field(description="Used in the screen's address, /screen/{slug}")
     name: str
     default_person_id: int | None = Field(description="Null shows everyone")
     idle_seconds: int = Field(description="Time without a touch before the default view returns")
+    night: NightModel
 
     @classmethod
     def of(cls, screen: Screen) -> "ScreenOut":
@@ -269,6 +289,7 @@ class ScreenOut(BaseModel):
             name=screen.name,
             default_person_id=screen.default_person_id,
             idle_seconds=screen.idle_seconds,
+            night=NightModel.of(screen.night),
         )
 
 

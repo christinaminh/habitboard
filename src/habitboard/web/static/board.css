@@ -261,3 +261,15 @@ dialog .chips { justify-content: center; margin-top: 1rem; }
   #toast { bottom: 1.2rem; }
 }
 
+/* Night. The cover never hides a dimmed board, and takes the touch that wakes a dark one. */
+#night { position: fixed; inset: 0; z-index: 100; background: #000; opacity: 0; pointer-events: none; transition: opacity .6s; }
+:root:is([data-night="dim"], [data-night="off"], [data-night="waking"], [data-night="awake"]) {
+  color-scheme: dark;
+  --bg: #05080b;
+  --card: #141b23;
+}
+[data-night="dim"] #night { opacity: .45; }
+[data-night="off"] #night { opacity: 1; }
+[data-night="waking"] #night { transition: none; }
+:is([data-night="off"], [data-night="waking"]) #night { pointer-events: auto; touch-action: none; }
+[data-night="off"] body { cursor: none; }

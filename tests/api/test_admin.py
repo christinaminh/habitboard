@@ -370,12 +370,14 @@ def test_pictures_are_checked_and_removed_when_unused(admin: TestClient) -> None
 def test_changing_and_removing_screens(admin: TestClient) -> None:
     screen = admin.post("/api/v1/screens", json={"name": "Hall"}).json()
     url = f"/api/v1/admin/screens/{screen['id']}"
-    body = {"name": "Landing", "default_person_id": 2, "idle_seconds": 30}
+    night = {"mode": "off", "starts_at": "21:30:00", "ends_at": "06:00:00"}
+    body = {"name": "Landing", "default_person_id": 2, "idle_seconds": 30, "night": night}
 
     assert admin.put(url, json=body).status_code == 204
     assert board(admin)["screens"] == [{"id": screen["id"], "slug": "hall", **body}]
     assert admin.put(url, json={**body, "default_person_id": 99}).status_code == 404
     assert admin.put(url, json={**body, "idle_seconds": 1}).status_code == 422
+    assert admin.put(url, json={**body, "night": {**night, "mode": "x"}}).status_code == 422
 
     assert admin.delete(url).status_code == 204
     assert board(admin)["screens"] == []

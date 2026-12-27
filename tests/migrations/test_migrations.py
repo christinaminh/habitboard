@@ -6,13 +6,13 @@ too, and never edit an old migration or dump.
 
 import sqlite3
 from contextlib import closing
-from datetime import date
+from datetime import date, time
 from pathlib import Path
 
 import pytest
 
 from habitboard.core.habits import totals_by_day
-from habitboard.core.screens import Screen
+from habitboard.core.screens import Night, NightMode, Screen
 from habitboard.core.streaks import habit_streak
 from habitboard.storage.database import Database, DatabaseError, Migration, load_migrations
 from habitboard.storage.store import Store
@@ -65,7 +65,8 @@ def test_upgrade_keeps_data_and_matches_a_new_install(
     assert store.password_hash() == ("hash" if dump.stem >= "v0004" else None)
     assert store.reasons() == ({(1, 1): "To feel well"} if dump.stem >= "v0006" else {})
     if dump.stem >= "v0002":
-        assert store.screens() == [Screen(1, "kitchen", "Kitchen", 1, 90)]
+        night = Night(NightMode.OFF, time(21, 30), time(6)) if dump.stem >= "v0008" else Night()
+        assert store.screens() == [Screen(1, "kitchen", "Kitchen", 1, 90, night)]
 
 
 def test_migrating_twice_changes_nothing(database: Database) -> None:

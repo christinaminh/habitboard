@@ -9,6 +9,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validat
 from habitboard.api.models import (
     AvatarOut,
     GoalModel,
+    NightModel,
     ScheduleModel,
     StudyOut,
     goal_out,
@@ -142,6 +143,7 @@ class ScreenEdit(In):
     name: Name
     default_person_id: int | None = Field(description="Null to show everyone")
     idle_seconds: int = Field(ge=10, le=3600, description="When to return to the default view")
+    night: NightModel
 
 
 class SetupIn(In):

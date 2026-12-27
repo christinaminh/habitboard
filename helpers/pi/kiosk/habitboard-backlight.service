@@ -1,0 +1,10 @@
+[Unit]
+Description=Habitboard backlight at night
+PartOf=habitboard-kiosk.service
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=%h/.config/habitboard/kiosk.env
+ExecStart=%h/.local/bin/habitboard-backlight
+Restart=on-failure
+RestartSec=5

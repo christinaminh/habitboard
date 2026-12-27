@@ -226,7 +226,8 @@ def admin_router(admin: AdminService, auth: Auth, backups: Backups | None) -> AP
     @private.put("/screens/{screen_id}", status_code=204)
     def update_screen(screen_id: int, body: ScreenEdit) -> None:
         """Change a screen. Its address stays the same."""
-        admin.update_screen(screen_id, body.name, body.default_person_id, body.idle_seconds)
+        night = body.night.to_night()
+        admin.update_screen(screen_id, body.name, body.default_person_id, body.idle_seconds, night)
 
     @private.delete("/screens/{screen_id}", status_code=204)
     def remove_screen(screen_id: int) -> None:

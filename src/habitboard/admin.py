@@ -9,6 +9,7 @@ from habitboard.auth import hash_password
 from habitboard.core.habits import Goal, Habit, Rule, Schedule, TimeOfDay, TimesPerWeek
 from habitboard.core.household import Avatar, Household, Person
 from habitboard.core.reasons import Topic
+from habitboard.core.screens import Night
 from habitboard.demo import load_demo
 from habitboard.images import clean_png
 from habitboard.service import BoardService
@@ -101,9 +102,14 @@ class AdminService:
     # Screens
 
     def update_screen(
-        self, screen_id: int, name: str, default_person_id: int | None, idle_seconds: int
+        self,
+        screen_id: int,
+        name: str,
+        default_person_id: int | None,
+        idle_seconds: int,
+        night: Night,
     ) -> None:
-        self._store.update_screen(screen_id, name, default_person_id, idle_seconds)
+        self._store.update_screen(screen_id, name, default_person_id, idle_seconds, night)
         self._board.changed()
 
     def remove_screen(self, screen_id: int) -> None:

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Habitboard</title>
+<style>
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { display: grid; place-content: center; gap: 1rem; padding: 1.5rem; text-align: center;
+         background: #05080b; color: #a3b1bf; font: 1.4rem/1.4 system-ui, sans-serif;
+         user-select: none; }
+  p { margin: 0; opacity: 0; animation: show .5s 5s forwards; }
+  @keyframes show { to { opacity: 1; } }
+</style>
+<p>Waiting for Habitboard at<br><strong id="host"></strong></p>
+<p>This screen connects by itself when the server is on.</p>
+<script>
+  // Opens the board as soon as the server answers, so a kiosk can start before the server.
+  const address = new URL(new URLSearchParams(location.search).get('url'));
+  document.getElementById('host').textContent = address.host;
+  async function look() {
+    try {
+      await fetch(new URL('/api/v1/health', address),
+        {mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(5000)});
+      location.replace(address);
+    } catch {
+      setTimeout(look, 2000);
+    }
+  }
+  look();
+</script>
+</html>

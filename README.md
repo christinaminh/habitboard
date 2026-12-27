@@ -19,7 +19,8 @@ Then open <http://127.0.0.1:8080>. The household is made up, and changes are los
 
 ## Install
 
-See [installing the server](docs/installation.md) and [backups](docs/backups.md). It runs on a Raspberry
+See [installing the server](docs/installation.md), [backups](docs/backups.md) and
+[screens and kiosks](docs/screens.md). The server runs on a Raspberry
 Pi or another Linux computer at home, without root, and starts by itself.
 
 ## Goals

@@ -4,6 +4,7 @@ import * as history from './history.js';
 import {askReasons} from './reasons.js';
 import {formatTime, loadStrings, setLocale, t} from './i18n.js';
 import {connect} from './live.js';
+import * as night from './night.js';
 import * as views from './views.js';
 
 const CATCH_UP_MS = 1500;
@@ -12,6 +13,7 @@ const NO_SCREEN = '-';
 const TOAST_MS = 6000;
 const DOUBLE_TAP_MS = 400;
 const CELEBRATE_MS = 600;
+const OFFLINE_NOTICE_MS = 3000; // A restarting server is back sooner than this.
 const RETURNS = ['pick_up', 'small_step', 'rethink'];
 
 const el = id => document.getElementById(id);
@@ -22,6 +24,7 @@ let needed = 0; // The first revision that includes everything this screen has s
 let needsSetup = false;
 let address = '';
 let online = true;
+let offlineTimer;
 let choosing = false;
 let saving = 0;
 let idleTimer;
@@ -43,7 +46,6 @@ function selected() {
 
 function render() {
   const focused = document.activeElement?.dataset?.key;
-  el('offline').hidden = online;
   if (!board) {
     el('main').replaceChildren(...needsSetup ? views.welcome(address) : views.message(t('loading'), ''));
     return;
@@ -87,6 +89,7 @@ function showLatest() {
   setLocale(board.household.locale);
   choosing = needsChooser();
   render();
+  tick();
 }
 
 function receive(next) {
@@ -124,7 +127,7 @@ async function save(change, send) {
   await queue;
   saving -= 1;
   if (failed) {
-    toast(t('error_save'));
+    toast(online ? t('error_save') : t('error_offline'));
     board = structuredClone(latest);
     render();
   }
@@ -268,7 +271,9 @@ function hideToast() {
 
 function tick() {
   if (!board) return;
-  el('clock').textContent = formatTime(new Date(), board.household.time_zone);
+  const {time_zone: timeZone} = board.household;
+  el('clock').textContent = formatTime(new Date(), timeZone);
+  night.update(screen(), timeZone);
 }
 
 /** A new device picks which screen it is. Unknown addresses do too. */
@@ -296,7 +301,6 @@ if (!slug && location.pathname === '/' && remembered && remembered !== NO_SCREEN
 await loadStrings();
 // Someone logged in may also change days older than a week.
 api.session().then(session => { api.setCsrf(session.csrf_token); }, () => {});
-el('offline').textContent = t('offline');
 render();
 connect({
   onBoard: next => {
@@ -307,7 +311,17 @@ connect({
   onStatus: value => {
     if (online === value) return;
     online = value;
-    el('offline').hidden = online;
+    clearTimeout(offlineTimer);
+    if (online) {
+      el('offline').hidden = true;
+      return;
+    }
+    const since = new Date();
+    offlineTimer = setTimeout(() => {
+      el('offline').textContent = board
+        ? t('offline_since', {time: formatTime(since, board.household.time_zone)}) : t('offline');
+      el('offline').hidden = false;
+    }, OFFLINE_NOTICE_MS);
   },
 });
 addEventListener('hashchange', () => { el('main').scrollTop = 0; render(); });

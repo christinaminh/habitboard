@@ -20,6 +20,7 @@ from pydantic import (
 
 from habitboard.core.household import AvatarKind
 from habitboard.core.reasons import Topic
+from habitboard.core.screens import NightMode
 from habitboard.images import BadImageError, clean_png
 from habitboard.storage.codec import moment_to_text
 from habitboard.storage.database import Database
@@ -151,6 +152,9 @@ class ScreenItem(Item):
     name: Name
     default_person_id: Id | None
     idle_seconds: int = Field(ge=1, le=86_400)
+    night_mode: NightMode
+    night_starts_at: time
+    night_ends_at: time
 
 
 class Export(Item):
@@ -228,7 +232,8 @@ def export_household(database: Database, app_version: str, now: datetime) -> Exp
                     "cancelled_at FROM completions ORDER BY habit_day, completed_at, id"
                 ),
                 "screens": rows(
-                    "SELECT slug, name, default_person_id, idle_seconds FROM screens ORDER BY id"
+                    "SELECT slug, name, default_person_id, idle_seconds, night_mode, "
+                    "night_starts_at, night_ends_at FROM screens ORDER BY id"
                 ),
             }
         )
@@ -324,9 +329,14 @@ def _insert(db: sqlite3.Connection, data: Export) -> None:
         ],
     )  # fmt: skip
     db.executemany(
-        "INSERT INTO screens (slug, name, default_person_id, idle_seconds) VALUES (?, ?, ?, ?)",
-        [(s.slug, s.name, s.default_person_id, s.idle_seconds) for s in data.screens],
-    )
+        "INSERT INTO screens (slug, name, default_person_id, idle_seconds, night_mode, "
+        "night_starts_at, night_ends_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [
+            (s.slug, s.name, s.default_person_id, s.idle_seconds, s.night_mode,
+             s.night_starts_at.isoformat("minutes"), s.night_ends_at.isoformat("minutes"))
+            for s in data.screens
+        ],
+    )  # fmt: skip
 
 
 def _day(day: date | None) -> str | None:

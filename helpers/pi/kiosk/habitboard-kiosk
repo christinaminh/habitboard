@@ -4,6 +4,9 @@ set -eu
 
 : "${KIOSK_URL:?KIOSK_URL is not set (see ~/.config/habitboard/kiosk.env)}"
 
+# The waiting page opens the board as soon as the server answers.
+page=$(python3 -c 'import sys, urllib.parse as u; print(u.quote(sys.argv[1], safe=""))' "$KIOSK_URL")
+
 # Hide the pointer via the W-A-h binding that install-kiosk.sh adds to labwc.
 if command -v wtype >/dev/null 2>&1; then
     (sleep 5; wtype -M logo -M alt -k h -m alt -m logo) || true &
@@ -22,4 +25,4 @@ exec chromium \
     --disable-features=Translate \
     --disable-component-update \
     --disable-background-networking \
-    "$KIOSK_URL"
+    "file://$HOME/.local/share/habitboard/waiting.html?url=$page"

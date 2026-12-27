@@ -30,6 +30,12 @@ function idleText(seconds) {
 }
 
 function editor(app, screen, board) {
+  let mode = screen.night.mode;
+  const time = value => h('input', {type: 'time', required: true, value: value.slice(0, 5)});
+  const starts = time(screen.night.starts_at);
+  const ends = time(screen.night.ends_at);
+  const hours = h('div', {hidden: mode === 'on'},
+    field(t('night_from'), starts), field(t('night_until'), ends), h('p', {class: 'muted'}, t('night_hint')));
   let personId = screen.default_person_id;
   const name = h('input', {value: screen.name, maxlength: 40, required: true, autocomplete: 'off'});
   const times = [...new Set([...IDLE_CHOICES, screen.idle_seconds])].sort((a, b) => a - b);
@@ -39,6 +45,7 @@ function editor(app, screen, board) {
     form(async () => {
       await api.updateScreen(screen.id, {
         name: name.value, default_person_id: personId, idle_seconds: Number(idle.value),
+        night: {mode, starts_at: starts.value, ends_at: ends.value},
       });
       app.notify(t('saved', {name: name.value}));
       app.go('screens');
@@ -47,6 +54,9 @@ function editor(app, screen, board) {
     group(t('shows'), choice([[null, t('everyone')], ...board.people.map(p => [p.id, p.name])], personId,
       value => { personId = value; })),
     field(t('idle'), idle, t('idle_hint')),
+    group(t('night'), choice([['on', t('night_on')], ['dim', t('night_dim')], ['off', t('night_off')]], mode,
+      value => { mode = value; hours.hidden = value === 'on'; })),
+    hours,
     h('p', {class: 'muted'}, t('screen_address'), ' ',
       h('span', {class: 'address'}, `${location.origin}/screen/${screen.slug}`)),
     h('div', {class: 'actions'},

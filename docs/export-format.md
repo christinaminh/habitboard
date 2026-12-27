@@ -20,7 +20,7 @@ or who is logged in.
 | `habits` | In order. `id`, `name`, `icon`, `owner_id` (null if shared), `time_of_day`, `cue`, `small_step`, `topic` (null if found from the name), `archived_on`, `rules` |
 | `reasons` | Why a habit matters to someone: `habit_id`, `person_id`, `why` |
 | `completions` | One for each tap: `id`, `habit_id`, `person_id`, `day`, `completed_at`, `amount`, `cancelled_at` |
-| `screens` | `slug`, `name`, `default_person_id` (null shows everyone), `idle_seconds` |
+| `screens` | `slug`, `name`, `default_person_id` (null shows everyone), `idle_seconds`, `night_mode` (`on`, `dim` or `off`), `night_starts_at`, `night_ends_at` |
 
 - Moments such as `completed_at` are ISO 8601 with a time zone. Days such as `day` are dates in the
   household's time zone, and begin at `day_reset`.

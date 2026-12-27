@@ -6,6 +6,7 @@ import pytest
 from playwright.sync_api import Locator, Page, expect
 
 from habitboard.core.habits import Checkbox, Completion, Daily, Rule, TimeOfDay
+from habitboard.core.screens import Night, NightMode
 from habitboard.service import BoardService
 from tests.browser.conftest import OpenScreen
 from tests.server import running
@@ -137,7 +138,7 @@ def test_recovers_after_the_server_restarts(
         page = open_screen(f"{url}/screen/living-room#person-1")
         expect(card(page, "Stretch")).to_be_visible()
 
-    expect(page.get_by_text("Not connected")).to_be_visible()
+    expect(page.get_by_text("Not connected since")).to_be_visible(timeout=8000)
     card(page, "Stretch").locator(".habit-main").tap()
     expect(page.get_by_text("That didn't save")).to_be_visible(timeout=10_000)
     expect(card(page, "Stretch")).not_to_have_class(DONE)
@@ -215,3 +216,61 @@ def test_a_reason_stays_on_the_persons_page(url: str, open_screen: OpenScreen) -
     # Everyone does this habit, so the shared board shows the study instead.
     expect(wall.locator(".board-habit", has_text="Read").locator(".reason")).to_contain_text("read")
     expect(wall.get_by_text("To unwind")).to_have_count(0)
+
+
+def always_night(service: BoardService, mode: NightMode, idle_seconds: int = 60) -> None:
+    screen = next(s for s in service.store.screens() if s.slug == "living-room")
+    night = Night(mode, time(0), time(0))
+    service.store.update_screen(screen.id, screen.name, None, idle_seconds, night)
+
+
+def test_a_touch_wakes_a_screen_that_is_off_and_does_nothing_else(
+    service: BoardService, url: str, open_screen: OpenScreen
+) -> None:
+    always_night(service, NightMode.OFF, idle_seconds=2)
+    page = open_screen(f"{url}/screen/living-room#person-1")
+    root = page.locator("html")
+    expect(root).to_have_attribute("data-night", "off")
+    box = card(page, "Stretch").locator(".habit-main").bounding_box()
+    assert box
+    x, y = box["x"] + 20, box["y"] + 20
+
+    page.touchscreen.tap(x, y)
+    expect(root).to_have_attribute("data-night", "awake")
+    expect(card(page, "Stretch")).not_to_have_class(DONE)
+
+    page.touchscreen.tap(x, y)
+    expect(card(page, "Stretch")).to_have_class(DONE)
+    expect(root).to_have_attribute("data-night", "off", timeout=5000)
+
+
+def test_a_dimmed_screen_still_takes_taps(
+    service: BoardService, url: str, open_screen: OpenScreen
+) -> None:
+    always_night(service, NightMode.DIM)
+    page = open_screen(f"{url}/screen/living-room#person-1")
+    expect(page.locator("html")).to_have_attribute("data-night", "dim")
+
+    card(page, "Stretch").locator(".habit-main").tap()
+
+    expect(card(page, "Stretch")).to_have_class(DONE)
+    expect(page.locator("html")).to_have_attribute("data-night", "awake")
+
+
+def test_night_hours_can_pass_midnight(url: str, open_screen: OpenScreen) -> None:
+    page = open_screen(f"{url}/screen/living-room")
+    script = """async ([starts_at, ends_at, moment, zone]) => {
+        const {isNight} = await import('/static/js/night.js');
+        return isNight({starts_at, ends_at}, new Date(moment), zone);
+    }"""
+    for starts, ends, moment, zone, expected in [
+        ("22:00:00", "07:00:00", "21:59", "UTC", False),
+        ("22:00:00", "07:00:00", "22:00", "UTC", True),
+        ("22:00:00", "07:00:00", "00:30", "UTC", True),
+        ("22:00:00", "07:00:00", "07:00", "UTC", False),
+        ("22:00:00", "07:00:00", "21:59", "Europe/Berlin", True),
+        ("01:00:00", "05:00:00", "00:59", "UTC", False),
+        ("01:00:00", "05:00:00", "04:59", "UTC", True),
+    ]:
+        args = [starts, ends, f"2026-01-15T{moment}:00Z", zone]
+        assert page.evaluate(script, args) is expected, args

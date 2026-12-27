@@ -34,12 +34,11 @@ for target in "$@"; do
             ;;
         kiosks)
             printf '%s\n' "$KIOSKS" > "$work/kiosks"
-            while IFS='|' read -r host name url <&3; do
+            while IFS='|' read -r host url <&3; do
                 host=$(trim "$host")
                 [ -n "$host" ] || continue
                 echo "Kiosk: $host"
-                run_on "$host" "sh helpers/pi/kiosk/install-kiosk.sh --name $(quote "$(trim "$name")") \
-                    --url $(quote "$(trim "$url")") </dev/null; systemctl --user try-restart habitboard-kiosk"
+                run_on "$host" "sh helpers/pi/kiosk/install-kiosk.sh --url $(quote "$(trim "$url")") </dev/null; systemctl --user try-restart habitboard-kiosk"
             done 3< "$work/kiosks"
             ;;
         *) echo "Unknown target: $target" >&2; exit 2 ;;

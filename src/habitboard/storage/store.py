@@ -22,7 +22,7 @@ from habitboard.core.habits import (
 )
 from habitboard.core.household import Avatar, AvatarKind, Household, Person
 from habitboard.core.reasons import Topic
-from habitboard.core.screens import Screen, make_slug
+from habitboard.core.screens import Night, NightMode, Screen, make_slug
 from habitboard.storage.codec import (
     goal_from_json,
     goal_to_json,
@@ -255,15 +255,29 @@ class Store:
         return Screen(_new_id(cursor), slug, name, default_person_id, idle_seconds)
 
     def update_screen(
-        self, screen_id: int, name: str, default_person_id: int | None, idle_seconds: int
+        self,
+        screen_id: int,
+        name: str,
+        default_person_id: int | None,
+        idle_seconds: int,
+        night: Night,
     ) -> None:
         """Change a screen. Its address stays the same, so the device keeps working."""
         with self._db.write() as db:
             if default_person_id is not None:
                 _load_person(db, default_person_id)
             cursor = db.execute(
-                "UPDATE screens SET name = ?, default_person_id = ?, idle_seconds = ? WHERE id = ?",
-                (name, default_person_id, idle_seconds, screen_id),
+                "UPDATE screens SET name = ?, default_person_id = ?, idle_seconds = ?, "
+                "night_mode = ?, night_starts_at = ?, night_ends_at = ? WHERE id = ?",
+                (
+                    name,
+                    default_person_id,
+                    idle_seconds,
+                    night.mode,
+                    night.starts_at.isoformat("minutes"),
+                    night.ends_at.isoformat("minutes"),
+                    screen_id,
+                ),
             )
             if cursor.rowcount == 0:
                 raise NotFoundError(f"screen {screen_id}")
@@ -643,7 +657,16 @@ def _person(row: sqlite3.Row) -> Person:
 
 def _screen(row: sqlite3.Row) -> Screen:
     return Screen(
-        row["id"], row["slug"], row["name"], row["default_person_id"], row["idle_seconds"]
+        row["id"],
+        row["slug"],
+        row["name"],
+        row["default_person_id"],
+        row["idle_seconds"],
+        Night(
+            NightMode(row["night_mode"]),
+            time.fromisoformat(row["night_starts_at"]),
+            time.fromisoformat(row["night_ends_at"]),
+        ),
     )
 
 

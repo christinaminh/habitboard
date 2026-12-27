@@ -1,0 +1,124 @@
+#!/usr/bin/python3
+"""Turns the display's backlight down or off at night, together with the board on it.
+
+The board page decides the same way by itself: by the screen's hours in the settings, and by when it
+was last touched. This only makes the panel follow, so everything works without it too.
+"""
+
+import contextlib
+import json
+import os
+import selectors
+import signal
+import sys
+import threading
+import time
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+from zoneinfo import ZoneInfo
+
+FETCH_SECONDS = 30
+DIM = 0.1  # Parts of the brightest level
+AWAKE = 0.25
+
+
+def is_night(night, now):
+    """Whether HH:MM `now` is in the night. The same start and end means always."""
+    starts, ends = night["starts_at"][:5], night["ends_at"][:5]
+    return starts <= now < ends if starts < ends else now >= starts or now < ends
+
+
+def choose_level(night, now, awake, day, highest):
+    """Return the brightness to use, never brighter than during the day."""
+    if night is None or night["mode"] == "on" or not is_night(night, now):
+        return day
+    if awake:
+        return min(day, max(1, round(highest * AWAKE)))
+    return 0 if night["mode"] == "off" else min(day, max(1, round(highest * DIM)))
+
+
+class Panel:
+    """The backlight. Remembers the daytime level, also if the power goes out at night."""
+
+    def __init__(self, folder, memory):
+        self._file = folder / "brightness"
+        self._memory = memory
+        self.highest = int((folder / "max_brightness").read_text())
+        self._level = int(self._file.read_text())
+        self.day = int(memory.read_text()) if memory.exists() else self._level or self.highest // 2
+
+    def set(self, level):
+        if level == self._level:
+            return
+        if level != self.day and not self._memory.exists():
+            # Someone may have changed the brightness during the day.
+            self.day = int(self._file.read_text())
+            level = min(level, self.day)
+            self._memory.parent.mkdir(parents=True, exist_ok=True)
+            self._memory.write_text(str(self.day))
+        self._file.write_text(str(level))
+        self._level = level
+        if level == self.day:
+            self._memory.unlink(missing_ok=True)
+
+
+class Settings:
+    """This screen's night settings, kept up to date in the background."""
+
+    def __init__(self, url):
+        parts = urlsplit(url)
+        self._slug = unquote(parts.path.rpartition("/screen/")[2])
+        self._board = f"{parts.scheme}://{parts.netloc}/api/v1/board"
+        self.night = None
+        self.zone = None
+        self.awake_seconds = 60
+
+    def fetch(self):
+        with urllib.request.urlopen(self._board, timeout=10) as response:
+            board = json.load(response)
+        screen = next((s for s in board["screens"] if s["slug"] == self._slug), None)
+        self.zone = ZoneInfo(board["household"]["time_zone"])
+        self.awake_seconds = screen["idle_seconds"] if screen else 60
+        self.night = screen["night"] if screen else None
+
+    def keep_fetching(self):
+        while True:
+            # Before setup, or when the server is away, go on with what is known.
+            with contextlib.suppress(OSError, ValueError, KeyError):
+                self.fetch()
+            time.sleep(FETCH_SECONDS)
+
+
+def main():
+    url = os.environ["KIOSK_URL"]
+    panels = sorted(Path("/sys/class/backlight").glob("*/brightness"))
+    if not panels or not os.access(panels[0], os.W_OK):
+        print("This display has no backlight that this user can change.")
+        return
+    state = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
+    panel = Panel(panels[0].parent, state / "habitboard/day-brightness")
+    settings = Settings(url)
+    threading.Thread(target=settings.keep_fetching, daemon=True).start()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit())
+
+    touches = selectors.DefaultSelector()
+    for device in Path("/dev/input").glob("event*"):
+        if os.access(device, os.R_OK):
+            touches.register(os.open(device, os.O_RDONLY | os.O_NONBLOCK), selectors.EVENT_READ)
+    last_touch = float("-inf")
+    try:
+        while True:
+            for key, _ in touches.select(timeout=1):
+                os.read(key.fd, 4096)  # Only that something was touched matters.
+                last_touch = time.monotonic()
+            now = datetime.now(settings.zone).strftime("%H:%M")
+            awake = time.monotonic() - last_touch < settings.awake_seconds
+            panel.set(choose_level(settings.night, now, awake, panel.day, panel.highest))
+    finally:
+        panel.set(panel.day)
+
+
+if __name__ == "__main__":
+    main()
