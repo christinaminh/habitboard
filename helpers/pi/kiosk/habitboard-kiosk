@@ -4,6 +4,24 @@ set -eu
 
 : "${KIOSK_URL:?KIOSK_URL is not set (see ~/.config/habitboard/kiosk.env)}"
 
+profile=${XDG_STATE_HOME:-$HOME/.local/state}/habitboard/chromium
+
+# Never offer to remember the admin password, or what people type, on a screen everyone uses.
+python3 - "$profile/Default/Preferences" <<'EOF' || true
+import json, sys
+from pathlib import Path
+file = Path(sys.argv[1])
+try:
+    settings = json.loads(file.read_text("utf-8"))
+except (OSError, ValueError):
+    settings = {}
+settings["credentials_enable_service"] = False
+settings.setdefault("profile", {})["password_manager_enabled"] = False
+settings.setdefault("autofill", {}).update(profile_enabled=False, credit_card_enabled=False)
+file.parent.mkdir(parents=True, exist_ok=True)
+file.write_text(json.dumps(settings), "utf-8")
+EOF
+
 # The waiting page opens the board as soon as the server answers.
 page=$(python3 -c 'import sys, urllib.parse as u; print(u.quote(sys.argv[1], safe=""))' "$KIOSK_URL")
 
@@ -15,7 +33,7 @@ fi
 exec chromium \
     --kiosk \
     --ozone-platform=wayland \
-    --user-data-dir="${XDG_STATE_HOME:-$HOME/.local/state}/habitboard/chromium" \
+    --user-data-dir="$profile" \
     --password-store=basic \
     --no-first-run \
     --noerrdialogs \
