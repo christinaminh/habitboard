@@ -25,7 +25,16 @@ let shown = 0;
 const from = new URLSearchParams(location.search).get('from') ?? '';
 const board = /^\/(screen\/[\w%-]+)?$/.test(from) ? from : '/';
 
+/** Whether the board opened one habit to edit, rather than the settings. */
+let isFromRow = Boolean(from) && /^#habits\/\d+$/.test(location.hash);
+
 const app = {
+  /** Leave an editor for its list, or for the board if that opened it. */
+  close(list) {
+    if (isFromRow) location.replace(`${board}#everyone`);
+    else app.go(list);
+  },
+
   go(path) {
     if (location.hash === `#${path}`) show();
     else location.hash = path;
@@ -110,7 +119,10 @@ try {
   main.replaceChildren(h('p', {class: 'error'}, t('error_load')),
     h('button', {class: 'secondary', onclick: () => location.reload()}, t('try_again')));
 }
-addEventListener('hashchange', show);
+addEventListener('hashchange', () => {
+  isFromRow = false;
+  show();
+});
 if (from) {
   for (const event of ['pointerdown', 'keydown', 'input']) addEventListener(event, restartIdleTimer);
   restartIdleTimer();

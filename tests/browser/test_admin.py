@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -85,6 +86,47 @@ def test_managing_habits(service: BoardService, url: str, open_screen: OpenScree
     expect(screen.get_by_text("Water")).to_have_count(0)
     page.get_by_role("button", name="Restore Water").tap()
     expect(screen.get_by_text("Water")).to_have_count(1)
+
+
+def test_editing_a_habit_from_its_row(
+    service: BoardService, url: str, open_screen: OpenScreen
+) -> None:
+    service.store.save_password_hash(hash_password(PASSWORD))
+    page, other = (open_screen(f"{url}/screen/living-room") for _ in range(2))
+
+    page.locator(".board-name", has_text="Read").tap()
+    log_in(page)
+    expect(page.get_by_label("Name", exact=True)).to_have_value("Read")
+    page.get_by_label("Name", exact=True).fill("Read a book")
+    page.get_by_role("button", name="Save").tap()
+
+    expect(page).to_have_url(re.compile("/screen/living-room"))
+    for screen in (page, other):
+        expect(screen.locator(".board-name", has_text="Read a book")).to_be_visible()
+    expect(page.locator(".cell.is-done")).to_have_count(0)
+
+    # Still logged in for a moment, and canceling leads back too.
+    page.locator(".board-name", has_text="Water").tap()
+    page.get_by_role("button", name="Cancel").tap()
+    expect(page).to_have_url(re.compile("/screen/living-room"))
+
+    # Looking around in the settings first keeps the editor there.
+    page.locator(".board-name", has_text="Water").tap()
+    page.get_by_role("link", name="Habits").tap()
+    page.locator(".item-main", has_text="Water").tap()
+    page.get_by_role("button", name="Cancel").tap()
+    expect(page.locator(".item")).to_have_count(3)
+
+
+def test_editing_without_a_connection_stays_on_the_board(url: str, open_screen: OpenScreen) -> None:
+    page = open_screen(f"{url}/screen/living-room")
+    page.route("**/api/v1/session", lambda route: route.abort())
+
+    page.locator(".board-name", has_text="Read").tap()
+
+    expect(page.locator("#toast")).to_be_visible()
+    expect(page.locator("#toast span")).to_have_count(1)
+    expect(page).to_have_url(re.compile("/screen/living-room"))
 
 
 def test_choosing_what_research_says(

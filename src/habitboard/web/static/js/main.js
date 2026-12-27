@@ -253,6 +253,15 @@ const actions = {
     }
   },
 
+  async edit(habit) {
+    try {
+      await api.session(); // Without the server, a wall screen would be stuck on an error page.
+      location.assign(views.adminAddress(`#habits/${habit.id}`));
+    } catch {
+      toast(t('error_load'));
+    }
+  },
+
   /** Show habits in a new order, leaving those that are not on this page in place. */
   reorder(ids) {
     if (!ids) {

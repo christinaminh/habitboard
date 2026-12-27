@@ -1,5 +1,5 @@
 /** Builds the page from the board's state. Every tap goes back through `actions`. */
-import {check, h, ring, screenName, textOn, timeMark} from './dom.js';
+import {check, h, ring, screenName, pencil, textOn, timeMark} from './dom.js';
 import {draggable} from './drag.js';
 import {formatDay, formatTime, t} from './i18n.js';
 
@@ -47,7 +47,7 @@ export function overview(board, screen, actions) {
       rows.length ? null
         : h('p', {class: 'muted'}, board.habits.length ? t('nothing_due') : t('no_habits'))),
     {ignore: '.cells', onEnd: actions.reorder}),
-    rows.length > 1 ? h('p', {class: 'muted hint'}, t('hold_to_move')) : null,
+    rows.length ? h('p', {class: 'muted hint'}, t('row_hint')) : null,
     board.habits.length ? null : h('a', {class: 'primary button', href: adminAddress('#habits/new')}, t('add_habit')),
     suggestion(board, actions),
     h('button', {class: 'plain', 'data-key': 'change-screen', onclick: actions.chooseScreen},
@@ -120,13 +120,17 @@ function boardRow(habit, board, actions) {
   // Only where there is a message already, to keep the board easy to scan.
   const missed = habit.people.some(item => item.was_missed && item.encouragement);
   return h('div', {class: `board-row board-habit ${isFinished ? 'is-finished' : ''}`, 'data-item': habit.id},
-    h('span', {class: 'board-name'},
+    h('button', {
+      class: 'board-name', title: t('edit_habit'), 'data-key': `edit-${habit.id}`,
+      onclick: () => actions.edit(habit),
+    },
       h('span', {class: 'habit-icon', 'aria-hidden': 'true'}, habit.icon || '•'),
       h('span', {class: 'habit-text'},
         habitName(habit),
         details && h('span', {class: 'muted'}, details),
         kind && h('span', {class: 'encouragement'}, kind),
-        ...missed ? reasons(habit, isOwn && habit.people[0].why).slice(0, 1) : [])),
+        ...missed ? reasons(habit, isOwn && habit.people[0].why).slice(0, 1) : []),
+      pencil()),
     h('div', {class: 'cells'}, ...board.people.map(person => {
       const progress = habit.people.find(item => item.person_id === person.id);
       return progress ? cell(habit, progress, person, actions) : h('span');
@@ -256,7 +260,7 @@ export function personView(board, person, actions) {
 }
 
 /** The settings, which lead back to this board. */
-function adminAddress(page = '') {
+export function adminAddress(page = '') {
   return `/admin?from=${encodeURIComponent(location.pathname)}${page}`;
 }
 

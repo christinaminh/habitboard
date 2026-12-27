@@ -46,6 +46,12 @@ Habitboard is not a chore list: there is no habit that one person can do on beha
 
 Anyone can fill in or undo the last 7 days. Older days need the admin password.
 
+## Changing a habit
+
+Tap a habit's name on the main screen to change its name, icon, schedule, goal or time of day, or to take
+it off the board. This needs the admin password, and saving leads back to the board. A new schedule or
+goal counts from today, so past days stay as they were.
+
 ## The order of the board
 
 Habits are listed in the order you put them in. Hold a habit on the board and drag it, or drag its

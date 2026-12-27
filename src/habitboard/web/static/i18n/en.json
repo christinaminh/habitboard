@@ -285,5 +285,5 @@
   "restore_name": "Restore {name}",
   "restored": "{name} is back on the board",
   "move": "Move {name}",
-  "hold_to_move": "Hold a habit, then drag it to another place."
+  "row_hint": "Tap a habit's name to edit it, or hold and drag to move it."
 }

@@ -200,7 +200,7 @@ async function editor(app, habit, board) {
       if (habit) await api.updateHabit(habit.id, values());
       else await api.addHabit({...values(), owner_id: owner});
       app.notify(t('saved', {name: name.value}));
-      app.go('habits');
+      app.close('habits');
     },
     field(t('name'), name),
     habit ? group(t('for_whom'), h('p', {}, ownerName), h('small', {}, t('owner_fixed')))
@@ -220,14 +220,14 @@ async function editor(app, habit, board) {
     group(t('icon'), h('div', {class: 'icons'}, ...icons), field(t('other_icon'), icon)),
     habit ? h('p', {class: 'muted'}, t('change_from_today')) : null,
     h('div', {class: 'actions'},
-      h('button', {type: 'button', class: 'secondary', onclick: () => app.go('habits')}, t('cancel')),
+      h('button', {type: 'button', class: 'secondary', onclick: () => app.close('habits')}, t('cancel')),
       submit(t('save')))),
     habit && !habit.archived_on ? h('div', {class: 'actions'}, h('button', {
       class: 'secondary danger',
       onclick: async () => {
         await api.archiveHabit(habit.id).then(() => app.notify(t('archived_name', {name: habit.name})),
           () => app.notify(t('error_save')));
-        app.go('habits');
+        app.close('habits');
       },
     }, t('archive_habit')), h('small', {class: 'muted'}, t('archive_hint'))) : null,
   ];

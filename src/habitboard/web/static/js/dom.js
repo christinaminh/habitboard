@@ -52,6 +52,11 @@ export function timeMark(part, label) {
     svg('path', {d: TIME_SHAPES[part]})) : null;
 }
 
+export function pencil() {
+  return svg('svg', {class: 'pencil', viewBox: '0 0 24 24', 'aria-hidden': 'true'},
+    svg('path', {d: 'M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19z'}));
+}
+
 /** Black or white, whichever is easier to read on a color. */
 export function textOn(color) {
   const [r, g, b] = [1, 3, 5].map(i => {
