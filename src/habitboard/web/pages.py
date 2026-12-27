@@ -1,4 +1,4 @@
-"""Serves the board's page and its static files."""
+"""Serves the board, the admin page and their static files."""
 
 from pathlib import Path
 
@@ -14,5 +14,9 @@ def add_pages(app: FastAPI) -> None:
     @app.get("/screen/{slug}", include_in_schema=False)
     def board() -> FileResponse:
         return FileResponse(STATIC / "index.html")
+
+    @app.get("/admin", include_in_schema=False)
+    def admin() -> FileResponse:
+        return FileResponse(STATIC / "admin.html")
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")

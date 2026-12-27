@@ -1,0 +1,183 @@
+/** Add, change, reorder and archive habits. */
+import * as api from '../api.js';
+import {h} from '../dom.js';
+import {formatDay, t} from '../i18n.js';
+import {choice, field, form, group, Problem, sortable, submit, weekdays} from './forms.js';
+
+const ICONS = [
+  '💧', '🧘', '📖', '🏃', '🚶', '🏋️', '🚴', '🏊', '💪', '😴', '🌙', '⏰',
+  '💊', '🦷', '🍎', '🥗', '🥦', '☕', '🚭', '📵', '✍️', '📓', '💬', '🎓',
+  '🎸', '🎹', '🎨', '🧠', '🙏', '❤️', '🌿', '☀️', '💰', '✏️', '🐕', '⭐',
+];
+
+export async function render(app, argument, board) {
+  const habits = await api.habits();
+  if (argument === 'new') return editor(app, null, board);
+  if (argument) {
+    const habit = habits.find(item => item.id === Number(argument));
+    if (habit) return editor(app, habit, board);
+  }
+  return list(app, habits, board);
+}
+
+function list(app, habits, board) {
+  const active = habits.filter(habit => !habit.archived_on);
+  const archived = habits.filter(habit => habit.archived_on);
+  const section = (title, own) => {
+    if (!own.length) return [];
+    return [h('h2', {}, title), sortable(own, {
+      open: habit => app.go(`habits/${habit.id}`), content: habit => summary(habit, board),
+      name: habit => habit.name,
+      onMove: async moved => {
+        // Only this section changes places, within the slots it already has.
+        const queue = [...moved];
+        const order = active.map(habit => own.includes(habit) ? queue.shift() : habit);
+        await api.orderHabits(order.map(habit => habit.id))
+          .catch(() => app.notify(t('error_save')));
+        app.go('habits');
+      },
+    })];
+  };
+  return [
+    h('h1', {}, t('page_habits')),
+    active.length ? null : h('p', {class: 'empty'}, t('no_habits_yet')),
+    h('div', {class: 'actions'}, h('button', {
+      class: 'primary', onclick: () => app.go('habits/new'),
+    }, t('add_habit'))),
+    ...section(t('shared'), active.filter(habit => habit.owner_id === null)),
+    ...board.people.flatMap(p => section(p.name, active.filter(habit => habit.owner_id === p.id))),
+    ...archived.length ? [
+      h('h2', {}, t('archived')),
+      h('ul', {class: 'list'}, ...archived.map(habit => h('li', {class: 'item'},
+        h('span', {class: 'item-main'}, ...summary(habit, board)),
+        h('button', {
+          class: 'secondary', 'aria-label': t('restore_name', {name: habit.name}),
+          onclick: async () => {
+            await api.restoreHabit(habit.id).then(() => app.notify(t('restored', {name: habit.name})),
+              () => app.notify(t('error_save')));
+            app.go('habits');
+          },
+        }, t('restore'))))),
+    ] : [],
+  ];
+}
+
+function summary(habit, board) {
+  const {schedule, goal} = habit;
+  const when = {
+    daily: () => t('every_day'),
+    weekdays: () => weekdays(board.household.week_start, 'short')
+      .filter(([day]) => schedule.days.includes(day)).map(([, name]) => name).join(', '),
+    times_per_week: () => t('target_week', {count: schedule.times}),
+  }[schedule.kind]();
+  const target = goal.kind === 'count' ? t('target_count', goal) : '';
+  const ended = habit.archived_on
+    && t('archived_on', {day: formatDay(habit.archived_on, {dateStyle: 'medium'})});
+  return [
+    h('span', {class: 'item-icon', 'aria-hidden': 'true'}, habit.icon || '•'),
+    h('span', {}, h('strong', {}, habit.name),
+      h('small', {}, ended || [when, target].filter(Boolean).join(' · '))),
+  ];
+}
+
+function editor(app, habit, board) {
+  const schedule = habit?.schedule ?? {kind: 'daily'};
+  const goal = habit?.goal ?? {kind: 'checkbox'};
+  let owner = habit?.owner_id ?? null;
+  let kind = schedule.kind;
+  const days = new Set(schedule.days ?? [0, 1, 2, 3, 4]);
+  let times = schedule.times ?? 3;
+
+  const name = h('input', {
+    value: habit?.name ?? '', maxlength: 40, required: true, autocomplete: 'off',
+    placeholder: t('habit_example'),
+  });
+  const icon = h('input', {
+    value: habit?.icon ?? '', maxlength: 16, autocomplete: 'off', 'aria-label': t('icon'),
+    oninput: () => markIcon(),
+  });
+  const icons = ICONS.map(text => h('button', {
+    type: 'button', onclick: () => { icon.value = icon.value === text ? '' : text; markIcon(); },
+  }, text));
+  function markIcon() {
+    for (const button of icons) {
+      button.setAttribute('aria-pressed', String(button.textContent === icon.value.trim()));
+    }
+  }
+  markIcon();
+
+  const dayPicker = h('div', {class: 'weekdays'},
+    ...weekdays(board.household.week_start, 'short').map(([day, label]) => h('button', {
+      type: 'button', class: 'chip', 'aria-pressed': String(days.has(day)),
+      onclick: event => {
+        if (!days.delete(day)) days.add(day);
+        event.currentTarget.setAttribute('aria-pressed', String(days.has(day)));
+      },
+    }, label)));
+  const timesPicker = choice([1, 2, 3, 4, 5, 6].map(n => [n, String(n)]), times,
+    value => { times = value; });
+  const showSchedule = () => {
+    dayPicker.hidden = kind !== 'weekdays';
+    timesPicker.hidden = kind !== 'times_per_week';
+  };
+
+  const counts = h('input', {
+    type: 'checkbox', checked: goal.kind === 'count', onchange: () => showCount(),
+  });
+  const target = h('input', {
+    type: 'number', inputmode: 'numeric', min: 1, max: 10000, value: goal.kind === 'count' ? goal.target : 8,
+  });
+  const unit = h('input', {
+    value: goal.unit ?? '', maxlength: 30, autocomplete: 'off', placeholder: t('unit_example'),
+  });
+  const countFields = h('div', {class: 'side'}, field(t('target'), target), field(t('unit'), unit));
+  const showCount = () => {
+    countFields.hidden = !counts.checked;
+    target.required = counts.checked;
+    target.disabled = !counts.checked; // Hidden fields must not block saving.
+  };
+  showSchedule();
+  showCount();
+
+  const values = () => ({
+    name: name.value,
+    icon: icon.value.trim(),
+    schedule: {kind, ...kind === 'weekdays' && {days: [...days].sort()}, ...kind === 'times_per_week' && {times}},
+    goal: counts.checked
+      ? {kind: 'count', target: Number(target.value), unit: unit.value.trim()} : {kind: 'checkbox'},
+  });
+  const ownerName = board.people.find(p => p.id === habit?.owner_id)?.name ?? t('everyone');
+
+  return [
+    h('h1', {}, habit ? t('edit_habit') : t('add_habit')),
+    form(async () => {
+      if (kind === 'weekdays' && !days.size) throw new Problem(t('need_day'));
+      if (habit) await api.updateHabit(habit.id, values());
+      else await api.addHabit({...values(), owner_id: owner});
+      app.notify(t('saved', {name: name.value}));
+      app.go('habits');
+    },
+    field(t('name'), name),
+    habit ? group(t('for_whom'), h('p', {}, ownerName), h('small', {}, t('owner_fixed')))
+      : group(t('for_whom'), choice([[null, t('everyone')], ...board.people.map(p => [p.id, p.name])], owner,
+        value => { owner = value; }), h('small', {}, t('shared_hint'))),
+    group(t('how_often'), choice([
+      ['daily', t('every_day')], ['weekdays', t('certain_days')], ['times_per_week', t('times_a_week')],
+    ], kind, value => { kind = value; showSchedule(); }), dayPicker, timesPicker),
+    h('label', {class: 'check-field'}, counts, t('counts')),
+    countFields,
+    group(t('icon'), h('div', {class: 'icons'}, ...icons), field(t('other_icon'), icon)),
+    habit ? h('p', {class: 'muted'}, t('change_from_today')) : null,
+    h('div', {class: 'actions'},
+      h('button', {type: 'button', class: 'secondary', onclick: () => app.go('habits')}, t('cancel')),
+      submit(t('save')))),
+    habit && !habit.archived_on ? h('div', {class: 'actions'}, h('button', {
+      class: 'secondary danger',
+      onclick: async () => {
+        await api.archiveHabit(habit.id).then(() => app.notify(t('archived_name', {name: habit.name})),
+          () => app.notify(t('error_save')));
+        app.go('habits');
+      },
+    }, t('archive_habit')), h('small', {class: 'muted'}, t('archive_hint'))) : null,
+  ];
+}

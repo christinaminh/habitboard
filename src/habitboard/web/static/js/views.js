@@ -45,9 +45,11 @@ export function overview(board, screen, actions) {
       ...shared.map(habit => boardRow(habit, board.people, actions)),
       both ? h('h3', {}, t('personal')) : null,
       ...personal.map(habit => boardRow(habit, board.people, actions)),
-      rows.length ? null : h('p', {class: 'muted'}, t('nothing_due'))),
+      rows.length ? null
+        : h('p', {class: 'muted'}, board.habits.length ? t('nothing_due') : t('no_habits_board'))),
     h('button', {class: 'plain', 'data-key': 'change-screen', onclick: actions.chooseScreen},
       screen ? t('this_screen', {name: screen.name}) : t('no_screen')),
+    h('a', {class: 'plain', href: `/admin?from=${encodeURIComponent(location.pathname)}`}, t('settings')),
   ];
 }
 
@@ -192,6 +194,12 @@ export function personView(board, person, actions) {
       ...section(t('not_due'), later),
       own.length ? streaks(person, own) : null),
   ];
+}
+
+export function welcome(address) {
+  return [h('div', {class: 'message'}, h('h2', {}, t('setup_title')), h('p', {}, t('setup_text')),
+    h('p', {}, h('strong', {}, address)),
+    h('a', {class: 'plain', href: '/admin'}, t('setup_here')))];
 }
 
 export function message(title, text) {

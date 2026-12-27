@@ -41,6 +41,12 @@ def service(store: Store) -> BoardService:
 
 
 @pytest.fixture
+def empty(store: Store) -> BoardService:
+    """A new install, before setup."""
+    return BoardService(store)
+
+
+@pytest.fixture
 def url(service: BoardService) -> Iterator[str]:
     with running(service) as url:
         yield url

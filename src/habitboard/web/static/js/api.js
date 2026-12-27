@@ -8,7 +8,14 @@ export class ApiError extends Error {
   }
 }
 
+let csrf = null;
+
+export function setCsrf(token) {
+  csrf = token;
+}
+
 async function request(path, options = {}) {
+  if (csrf) options = {...options, headers: {...options.headers, 'Habitboard-CSRF': csrf}};
   const response = await fetch(`/api/v1${path}`, {
     ...options, signal: AbortSignal.timeout(TIMEOUT_MS),
   });
@@ -34,11 +41,13 @@ export function newId() {
   return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 }
 
-const post = body => ({
-  method: 'POST',
+const send = method => body => ({
+  method,
   headers: {'Content-Type': 'application/json'},
   body: JSON.stringify(body),
 });
+const post = send('POST');
+const put = send('PUT');
 
 export const getBoard = () => request('/board');
 export const complete = body => requestWithRetry('/completions', post(body));
@@ -47,3 +56,17 @@ export const addScreen = body => request('/screens', post(body));
 export const undo = id => requestWithRetry(`/completions/${encodeURIComponent(id)}`, {
   method: 'DELETE',
 });
+
+const result = async promise => (await promise).body;
+
+export const session = () => result(request('/session'));
+export const setUp = body => result(request('/setup', post(body)));
+export const login = password => result(request('/session', post({password})));
+export const logout = () => request('/admin/session', {method: 'DELETE'});
+
+export const habits = () => result(request('/admin/habits'));
+export const addHabit = body => request('/admin/habits', post(body));
+export const updateHabit = (id, body) => request(`/admin/habits/${id}`, put(body));
+export const orderHabits = ids => request('/admin/habits/order', put({ids}));
+export const archiveHabit = id => request(`/admin/habits/${id}/archive`, {method: 'POST'});
+export const restoreHabit = id => request(`/admin/habits/${id}/restore`, {method: 'POST'});

@@ -1,0 +1,113 @@
+/** The admin page: setup on a new install, then login, then settings. */
+import * as api from '../api.js';
+import {h} from '../dom.js';
+import {loadStrings, setLocale, t} from '../i18n.js';
+import {field, form, submit} from './forms.js';
+import * as habits from './habits.js';
+import {setup} from './setup.js';
+
+const IDLE_MS = 5 * 60_000;
+const NOTICE_MS = 3000;
+const PAGES = {habits};
+
+const main = document.getElementById('main');
+const nav = document.getElementById('nav');
+const notice = document.getElementById('notice');
+let session;
+let noticeTimer;
+let shown = 0;
+
+/** The board to go back to. Only a local path, so a link here cannot lead elsewhere. */
+const from = new URLSearchParams(location.search).get('from') ?? '';
+const board = /^\/(screen\/[\w%-]+)?$/.test(from) ? from : '/';
+
+const app = {
+  go(path) {
+    if (location.hash === `#${path}`) show();
+    else location.hash = path;
+  },
+
+  notify(text) {
+    clearTimeout(noticeTimer);
+    notice.textContent = text;
+    notice.classList.add('visible');
+    noticeTimer = setTimeout(() => notice.classList.remove('visible'), NOTICE_MS);
+  },
+
+  /** Load something, or ask to log in if the session has ended. */
+  async signedIn(next) {
+    session = next;
+    api.setCsrf(session.csrf_token);
+    await show();
+  },
+};
+
+async function show() {
+  const turn = shown += 1;
+  let content;
+  if (session.needs_setup) content = setup(app);
+  else if (!session.logged_in) content = loginPage();
+  else {
+    const [name, argument] = location.hash.slice(1).split('/');
+    const page = Object.hasOwn(PAGES, name) ? name : 'habits';
+    try {
+      const {body} = await api.getBoard();
+      setLocale(body.household.locale);
+      content = await PAGES[page].render(app, argument, body);
+      if (turn !== shown) return;
+      nav.replaceChildren(
+        h('a', {class: 'back', href: board}, t('back_to_board')),
+        ...Object.keys(PAGES).map(key => h('a', {
+          href: `#${key}`, 'aria-current': key === page && 'page',
+        }, t(`page_${key}`))));
+    } catch (error) {
+      if (error.code !== 'login_required') {
+        main.replaceChildren(h('p', {class: 'error'}, t('error_load')),
+          h('button', {class: 'secondary', onclick: show}, t('try_again')));
+        return;
+      }
+      session = {...session, logged_in: false};
+      content = loginPage();
+    }
+  }
+  if (!session.logged_in) nav.replaceChildren();
+  main.replaceChildren(...content.filter(Boolean));
+  scrollTo(0, 0);
+}
+
+function loginPage() {
+  const password = h('input', {
+    type: 'password', autocomplete: 'current-password', required: true, name: 'password',
+  });
+  return [
+    h('h1', {}, t('admin_title')),
+    from ? h('p', {}, t('use_a_phone'), ' ', h('span', {class: 'address'}, session.address)) : null,
+    form(async () => app.signedIn(await api.login(password.value)),
+      field(t('password'), password), h('div', {class: 'actions'}, submit(t('log_in')))),
+    h('p', {class: 'muted'}, t('forgot_password')),
+    h('p', {}, h('a', {href: board}, t('back_to_board'))),
+  ];
+}
+
+/** On a wall screen, log out and go back to the board when nobody is using this. */
+function restartIdleTimer() {
+  clearTimeout(restartIdleTimer.timer);
+  restartIdleTimer.timer = setTimeout(async () => {
+    if (session.logged_in) await api.logout().catch(() => {});
+    location.assign(board);
+  }, IDLE_MS);
+}
+
+await loadStrings();
+document.title = t('admin_title');
+try {
+  await app.signedIn(await api.session());
+} catch {
+  main.replaceChildren(h('p', {class: 'error'}, t('error_load')),
+    h('button', {class: 'secondary', onclick: () => location.reload()}, t('try_again')));
+}
+addEventListener('hashchange', show);
+if (from) {
+  for (const event of ['pointerdown', 'keydown', 'input']) addEventListener(event, restartIdleTimer);
+  restartIdleTimer();
+}

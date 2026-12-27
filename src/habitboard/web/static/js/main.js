@@ -16,6 +16,7 @@ let board = null;
 let latest = null; // The newest board from the server, not yet shown if a tap is being saved
 let needed = 0; // The first revision that includes everything this screen has saved
 let needsSetup = false;
+let address = '';
 let online = true;
 let choosing = false;
 let saving = 0;
@@ -37,8 +38,7 @@ function render() {
   const focused = document.activeElement?.dataset?.key;
   el('offline').hidden = online;
   if (!board) {
-    const [title, text] = needsSetup ? [t('setup_title'), t('setup_text')] : [t('loading'), ''];
-    el('main').replaceChildren(...views.message(title, text));
+    el('main').replaceChildren(...needsSetup ? views.welcome(address) : views.message(t('loading'), ''));
     return;
   }
   document.body.classList.toggle('choosing', choosing);
@@ -74,6 +74,7 @@ function receive(next) {
   if (next === null) {
     board = latest = null;
     render();
+    api.session().then(session => { address = session.address; render(); }, () => {});
   } else if (!latest || next.revision >= latest.revision) {
     latest = next;
     showLatest();
