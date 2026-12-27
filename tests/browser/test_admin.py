@@ -7,7 +7,7 @@ from habitboard.auth import hash_password
 from habitboard.backup import Backups
 from habitboard.service import BoardService
 from habitboard.storage.database import Database
-from tests.browser.conftest import OpenScreen
+from tests.browser.conftest import OpenScreen, drag
 from tests.server import running
 from tests.unit.test_images import PNG
 
@@ -69,11 +69,16 @@ def test_managing_habits(service: BoardService, url: str, open_screen: OpenScree
     page.get_by_label("Right after what?").fill("After dinner")
     page.get_by_role("button", name="Save").tap()
     expect(page.locator(".item", has_text="Read a book")).to_contain_text("Mon, Tue, Wed, Thu, Fri")
-    expect(page.get_by_role("heading", name="Evening")).to_be_visible()
+    read = page.locator(".item", has_text="Read a book")
+    expect(read.get_by_role("img", name="Evening")).to_be_visible()
 
-    page.get_by_role("button", name="Move Water up").tap()
-    expect(page.locator(".item strong").nth(1)).to_have_text("Water")
-    expect(screen.locator(".board-habit strong").last).to_have_text("Stretch")
+    page.get_by_role("button", name="Move Water").press("ArrowUp")
+    expect(page.locator(".item strong").first).to_have_text("Water")
+    expect(screen.locator(".board-habit strong").first).to_have_text("Water")
+    expect(page.get_by_role("button", name="Move Water")).to_be_focused()
+    drag(page, page.get_by_role("button", name="Move Water"), page.locator(".item").last)
+    expect(page.locator(".item strong").last).to_have_text("Water")
+    expect(screen.locator(".board-habit strong").last).to_have_text("Water")
 
     page.locator(".item-main", has_text="Water").tap()
     page.get_by_role("button", name="Archive habit").tap()

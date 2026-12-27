@@ -300,6 +300,10 @@ class ScreenIn(BaseModel):
     default_person_id: int | None = None
 
 
+class OrderIn(BaseModel):
+    ids: list[int] = Field(max_length=1000, description="In the order to show them")
+
+
 class SuggestionOut(BaseModel):
     id: str
     habit_id: int

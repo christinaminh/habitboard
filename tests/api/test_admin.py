@@ -174,9 +174,15 @@ def test_reordering_habits(admin: TestClient) -> None:
     ids = [add_habit(admin, name=name)["id"] for name in ("One", "Two", "Three")]
 
     order = {"ids": [ids[2], ids[0], ids[1]]}
-    assert admin.put("/api/v1/admin/habits/order", json=order).status_code == 204
-
+    admin.cookies.clear()  # Like marking a habit, this needs no password.
+    assert admin.put("/api/v1/habits/order", json=order).status_code == 204
     assert [h["name"] for h in board(admin)["habits"]] == ["Three", "One", "Two"]
+
+    # Habits that a screen does not show stay in place.
+    assert admin.put("/api/v1/habits/order", json={"ids": [ids[1], ids[2]]}).status_code == 204
+    assert [h["name"] for h in board(admin)["habits"]] == ["Two", "One", "Three"]
+    for wrong in ([99], [ids[0], ids[0]]):
+        assert admin.put("/api/v1/habits/order", json={"ids": wrong}).status_code == 404
 
 
 def test_admin_can_fill_in_older_days(admin: TestClient, clock: Clock) -> None:
@@ -191,13 +197,13 @@ def test_admin_can_fill_in_older_days(admin: TestClient, clock: Clock) -> None:
     assert admin.post("/api/v1/completions", json=tap).status_code == 200
 
 
-def test_board_follows_the_order_of_the_day(admin: TestClient) -> None:
+def test_time_of_day_does_not_change_the_order(admin: TestClient) -> None:
     for name, part in (("Read", "evening"), ("Walk", "any"), ("Stretch", "morning")):
         add_habit(admin, name=name, time_of_day=part, cue=f"Before {name}")
 
     habits = board(admin)["habits"]
-    assert [h["name"] for h in habits] == ["Stretch", "Read", "Walk"]
-    assert habits[0]["cue"] == "Before Stretch"
+    assert [h["name"] for h in habits] == ["Read", "Walk", "Stretch"]
+    assert habits[2]["cue"] == "Before Stretch"
 
 
 def test_suggestions_follow_when_a_habit_is_done(admin: TestClient, clock: Clock) -> None:

@@ -2,7 +2,7 @@
 
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from threading import Lock
@@ -23,7 +23,7 @@ from habitboard.core.streaks import (
     is_due_today,
     person_streak,
 )
-from habitboard.core.timing import WINDOW, Suggestion, suggest
+from habitboard.core.timing import WINDOW, Suggestion, place_for, suggest
 from habitboard.storage.store import NotAllowedError, NotFoundError, Store
 
 MAX_HISTORY_DAYS = 62
@@ -201,6 +201,15 @@ class BoardService:
         found = suggest(habits, completions, household.clock, today)
         return [item for item in found if item.key not in dismissed]
 
+    def order_habits(self, ids: Sequence[int]) -> None:
+        """Put habits in this order. Any others, such as those not due today, stay in place."""
+        current = [habit.id for habit in self.store.habits()]
+        if len(set(ids)) != len(ids) or not set(ids) <= set(current):
+            raise NotFoundError("one of the habits")
+        queue = iter(ids)
+        self.store.order_habits([next(queue) if item in ids else item for item in current])
+        self.changed()
+
     def accept_suggestion(self, key: str) -> None:
         """Move a habit as suggested."""
         item = self._suggestion(key)
@@ -209,7 +218,7 @@ class BoardService:
         others = [h for h in habits if h.id != habit.id]
         if item.before_id is None:
             self.store.update_habit(replace(habit, time_of_day=item.time_of_day))
-            others.append(habit)  # Last at its new time of day
+            others.insert(place_for(others, item.time_of_day), habit)
         else:
             place = next(n for n, other in enumerate(others) if other.id == item.before_id)
             others.insert(place, habit)

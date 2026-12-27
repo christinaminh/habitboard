@@ -8,7 +8,7 @@ from playwright.sync_api import Locator, Page, expect
 from habitboard.core.habits import Checkbox, Completion, Daily, Rule, TimeOfDay
 from habitboard.core.screens import Night, NightMode
 from habitboard.service import BoardService
-from tests.browser.conftest import OpenScreen
+from tests.browser.conftest import OpenScreen, drag
 from tests.server import running
 
 pytestmark = pytest.mark.browser
@@ -162,13 +162,13 @@ def test_accepting_a_suggestion_moves_the_habit_on_every_screen(
     )
     with running(service) as url:
         one, two = (open_screen(f"{url}/screen/living-room") for _ in range(2))
-        expect(two.get_by_role("heading", name="Morning")).to_be_visible()
+        expect(two.get_by_role("img", name="Morning")).to_be_visible()
 
         one.get_by_role("button", name="Yes, move it").tap()
 
         for page in (one, two):
-            expect(page.get_by_role("heading", name="Night")).to_be_visible()
-            expect(page.get_by_role("heading", name="Morning")).to_have_count(0)
+            expect(page.get_by_role("img", name="Night")).to_be_visible()
+            expect(page.get_by_role("img", name="Morning")).to_have_count(0)
             expect(page.locator(".suggestion")).to_have_count(0)
 
 
@@ -274,3 +274,57 @@ def test_night_hours_can_pass_midnight(url: str, open_screen: OpenScreen) -> Non
     ]:
         args = [starts, ends, f"2026-01-15T{moment}:00Z", zone]
         assert page.evaluate(script, args) is expected, args
+
+
+def rows(page: Page) -> Locator:
+    return page.locator(".board-habit")
+
+
+def names(page: Page) -> Locator:
+    return page.locator(".board-habit strong")
+
+
+def test_dragging_habits_into_another_order(url: str, open_screen: OpenScreen) -> None:
+    one, two = (open_screen(f"{url}/screen/living-room") for _ in range(2))
+    expect(names(one)).to_have_text(["Stretch", "Water", "Read"])
+
+    drag(one, rows(one).first, rows(one).last, hold=0.5)
+
+    for page in (one, two):
+        expect(names(page)).to_have_text(["Water", "Read", "Stretch"])
+    one.get_by_role("button", name="Undo").tap()
+    for page in (one, two):
+        expect(names(page)).to_have_text(["Stretch", "Water", "Read"])
+
+
+def test_moving_without_holding_only_scrolls(url: str, open_screen: OpenScreen) -> None:
+    page = open_screen(f"{url}/screen/living-room")
+
+    drag(page, rows(page).first, rows(page).last)
+
+    page.wait_for_timeout(300)
+    expect(names(page)).to_have_text(["Stretch", "Water", "Read"])
+
+
+def test_dragging_on_a_persons_page_marks_nothing(url: str, open_screen: OpenScreen) -> None:
+    page = open_screen(f"{url}/screen/living-room#person-1")
+
+    drag(page, card(page, "Stretch"), card(page, "Read"), hold=0.5)
+
+    expect(page.locator(".habit strong")).to_have_text(["Water", "Read", "Stretch"])
+    expect(page.locator(".habit.is-done")).to_have_count(0)
+    page.wait_for_timeout(200)
+    card(page, "Read").locator(".habit-main").tap()
+    expect(card(page, "Read")).to_have_class(DONE)
+
+
+def test_an_update_does_not_interrupt_dragging(
+    service: BoardService, url: str, open_screen: OpenScreen
+) -> None:
+    page = open_screen(f"{url}/screen/living-room")
+    expect(names(page)).to_have_count(3)
+
+    drag(page, rows(page).first, rows(page).last, 0.5, lambda: service.complete("elsewhere", 1, 1))
+
+    expect(names(page)).to_have_text(["Water", "Read", "Stretch"])
+    expect(cell(page, "Stretch", "Ada")).to_have_class(DONE)

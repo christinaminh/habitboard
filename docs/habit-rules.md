@@ -46,12 +46,17 @@ Habitboard is not a chore list: there is no habit that one person can do on beha
 
 Anyone can fill in or undo the last 7 days. Older days need the admin password.
 
-## The order of the day
+## The order of the board
 
-Habits are listed in the order they are meant to be done: morning, afternoon (from noon), evening
-(from 5pm), night (from 9pm until the day resets), then any time.
+Habits are listed in the order you put them in. Hold a habit on the board and drag it, or drag its
+handle in the settings. This needs no password, and every screen follows. The best order is the one in
+which you do them.
 
-Habitboard compares this with when each habit was really marked done, and suggests moving a habit
+A habit can also have a time of day: morning, afternoon (from noon), evening (from 5pm) or night (from
+9pm until the day resets). It shows next to the name as a tiny sun (morning and
+afternoon) or moon (evening and night), and does not change the order.
+
+Habitboard compares both with when each habit was really marked done, and suggests moving a habit
 that is usually done at another time, or before another one. It never moves anything by itself. A
 suggestion needs the same pattern on at least 5 days and 75% of the last 28 days on which it was
 done. These say little about when a habit was done, so they are ignored:

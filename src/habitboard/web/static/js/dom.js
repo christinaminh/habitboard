@@ -41,6 +41,17 @@ export function check() {
     svg('path', {d: 'M5 13l5 5L19.5 7'}));
 }
 
+const SUN = 'M12 7a5 5 0 0 1 0 10a5 5 0 0 1 0-10zM12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3'
+  + 'M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1';
+const MOON = 'M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z';
+const TIME_SHAPES = {morning: SUN, afternoon: SUN, evening: MOON, night: MOON};
+
+/** A tiny sun or moon for when a habit is done, or nothing if any time is fine. */
+export function timeMark(part, label) {
+  return TIME_SHAPES[part] ? svg('svg', {class: `time-mark ${part}`, viewBox: '0 0 24 24', role: 'img', 'aria-label': label},
+    svg('path', {d: TIME_SHAPES[part]})) : null;
+}
+
 /** Black or white, whichever is easier to read on a color. */
 export function textOn(color) {
   const [r, g, b] = [1, 3, 5].map(i => {

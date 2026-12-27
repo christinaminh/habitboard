@@ -284,6 +284,6 @@
   "restore": "Restore",
   "restore_name": "Restore {name}",
   "restored": "{name} is back on the board",
-  "move_up": "Move {name} up",
-  "move_down": "Move {name} down"
+  "move": "Move {name}",
+  "hold_to_move": "Hold a habit, then drag it to another place."
 }

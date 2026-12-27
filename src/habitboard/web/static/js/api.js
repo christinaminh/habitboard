@@ -60,6 +60,8 @@ export const setAmount = (habitId, personId, day, amount) => request(
 export const setReason = (habitId, personId, why) => request(
   `/habits/${habitId}/reasons/${personId}`, put({why}));
 
+export const orderHabits = ids => request('/habits/order', put({ids}));
+
 export const undo = id => requestWithRetry(`/completions/${encodeURIComponent(id)}`, {
   method: 'DELETE',
 });
@@ -78,7 +80,6 @@ export const habits = () => result(request('/admin/habits'));
 export const addHabit = body => request('/admin/habits', post(body));
 export const updateHabit = (id, body) => request(`/admin/habits/${id}`, put(body));
 export const studies = name => result(request('/admin/studies', post({name})));
-export const orderHabits = ids => request('/admin/habits/order', put({ids}));
 export const archiveHabit = id => request(`/admin/habits/${id}/archive`, {method: 'POST'});
 export const restoreHabit = id => request(`/admin/habits/${id}/restore`, {method: 'POST'});
 

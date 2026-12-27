@@ -5,7 +5,7 @@ import pytest
 
 from habitboard.core.days import DayClock
 from habitboard.core.habits import Checkbox, Completion, Count, Daily, Goal, Habit, Rule, TimeOfDay
-from habitboard.core.timing import Suggestion, suggest, time_of_day
+from habitboard.core.timing import Suggestion, place_for, suggest, time_of_day
 
 CLOCK = DayClock(ZoneInfo("UTC"))
 TODAY = date(2026, 6, 30)
@@ -84,3 +84,28 @@ def test_order_compares_the_same_person_and_day() -> None:
     taps = [tap(1, n, 9, person=1) for n in range(6)] + [tap(2, n, 8, person=2) for n in range(6)]
 
     assert suggest(habits, taps, CLOCK, TODAY) == []
+
+
+def test_order_is_compared_across_times_of_day() -> None:
+    habits = [habit(1, TimeOfDay.NIGHT), habit(2, TimeOfDay.ANY)]
+    taps = [tap(1, n, 22) for n in range(6)] + [tap(2, n, 21, 30) for n in range(4)]
+    taps += [tap(2, n, 9) for n in range(4, 6)]  # No clear time, but always first
+
+    assert suggest(habits, taps, CLOCK, TODAY) == [Suggestion(2, TimeOfDay.ANY, 6, 6, 1)]
+
+
+@pytest.mark.parametrize(
+    ("board", "part", "place"),
+    [
+        ("any any night", "morning", 0),
+        ("morning any night", "morning", 1),
+        ("any morning any night", "evening", 2),
+        ("any any night", "evening", 2),
+        ("any any", "night", 2),
+        ("any night any", "night", 2),
+    ],
+)
+def test_place_that_fits_a_time_of_day(board: str, part: str, place: int) -> None:
+    habits = [habit(n, TimeOfDay(name)) for n, name in enumerate(board.split())]
+
+    assert place_for(habits, TimeOfDay(part)) == place

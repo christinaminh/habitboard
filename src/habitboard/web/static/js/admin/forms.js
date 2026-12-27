@@ -1,5 +1,6 @@
 /** Form pieces shared by the admin pages. */
 import {h} from '../dom.js';
+import {draggable} from '../drag.js';
 import {formatDay, t} from '../i18n.js';
 
 export const COLORS = [
@@ -77,22 +78,39 @@ export function problemText(problem) {
   return texts[problem.code] ?? t('error_save');
 }
 
-/** A list whose items can be opened and moved up or down. */
+let movedByKey = null;
+
+/** A list whose items can be opened, and dragged by a handle or moved with the arrow keys. */
 export function sortable(items, {open, content, name, onMove}) {
-  return h('ul', {class: 'list'}, ...items.map((item, index) => {
-    const move = (step, label, arrow) => h('button', {
-      class: 'move', disabled: !items[index + step], 'aria-label': label,
-      onclick: () => {
-        const moved = [...items];
-        [moved[index], moved[index + step]] = [moved[index + step], moved[index]];
-        onMove(moved);
+  const move = (index, step) => {
+    if (!items[index + step]) return;
+    const moved = [...items];
+    [moved[index], moved[index + step]] = [moved[index + step], moved[index]];
+    movedByKey = items[index].id;
+    onMove(moved);
+  };
+  const handle = (item, index) => {
+    const button = h('button', {
+      class: 'move', 'aria-label': t('move', {name: name(item)}),
+      onkeydown: event => {
+        const step = {ArrowUp: -1, ArrowDown: 1}[event.key];
+        if (!step) return;
+        event.preventDefault();
+        move(index, step);
       },
-    }, arrow);
-    return h('li', {class: 'item'},
-      h('button', {class: 'item-main', onclick: () => open(item)}, ...content(item)),
-      move(-1, t('move_up', {name: name(item)}), '▲'),
-      move(1, t('move_down', {name: name(item)}), '▼'));
-  }));
+    }, '≡');
+    if (movedByKey === item.id) {
+      movedByKey = null;
+      requestAnimationFrame(() => button.focus());
+    }
+    return button;
+  };
+  return draggable(h('ul', {class: 'list'}, ...items.map((item, index) => h('li', {class: 'item', 'data-item': item.id},
+    h('button', {class: 'item-main', onclick: () => open(item)}, ...content(item)),
+    items.length > 1 ? handle(item, index) : null))), {
+    handle: '.move',
+    onEnd: ids => { if (ids) onMove(ids.map(id => items.find(item => item.id === id))); },
+  });
 }
 
 const MIN_PASSWORD = 8;

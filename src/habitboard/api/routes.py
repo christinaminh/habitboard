@@ -17,6 +17,7 @@ from habitboard.api.models import (
     ErrorOut,
     HabitHistoryOut,
     HealthOut,
+    OrderIn,
     ScreenIn,
     ScreenOut,
     WhyIn,
@@ -106,6 +107,12 @@ def api_router(service: BoardService, live: LiveBoard, auth: Auth) -> APIRouter:
     ) -> None:
         """Correct how much was done on a day. Days older than a week need an admin."""
         service.set_amount(habit_id, person_id, day, body.amount, is_admin=is_admin(auth, request))
+
+    @router.put("/habits/order", tags=["habits"], status_code=204, responses=ERRORS)
+    def order_habits(body: OrderIn, response: Response) -> None:
+        """Put habits in this order. Any that are left out stay in place."""
+        service.order_habits(body.ids)
+        response.headers[REVISION_HEADER] = str(service.revision)
 
     @router.put(
         "/habits/{habit_id}/reasons/{person_id}",

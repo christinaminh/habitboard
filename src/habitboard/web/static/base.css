@@ -39,6 +39,15 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 .button { display: grid; place-content: center; text-decoration: none; }
 
+.time-mark {
+  width: .95rem; height: .95rem; margin-left: .4rem; vertical-align: -.1rem;
+  fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round;
+  color: light-dark(#a86400, #f2b84b);
+}
+.time-mark:is(.evening, .night) { color: light-dark(#5b5fa8, #a9aef2); }
+.is-done .time-mark { color: inherit; }
+.dragging { position: relative; z-index: 5; box-shadow: 0 .4rem 1.4rem #0005; opacity: .95; }
+
 /* The keyboard on wall screens */
 #keyboard {
   position: fixed; inset: auto 0 0; z-index: 50; display: grid; gap: .35rem;

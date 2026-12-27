@@ -21,7 +21,6 @@ from habitboard.api.admin_models import (
     ImageOut,
     ImportOut,
     NameIn,
-    OrderIn,
     PasswordChangeIn,
     PasswordIn,
     PersonIn,
@@ -30,7 +29,7 @@ from habitboard.api.admin_models import (
     SetupIn,
     StudiesOut,
 )
-from habitboard.api.models import ErrorOut, StudyOut
+from habitboard.api.models import ErrorOut, OrderIn, StudyOut
 from habitboard.auth import (
     SESSION_LENGTH,
     Auth,
@@ -272,10 +271,6 @@ def admin_router(admin: AdminService, auth: Auth, backups: Backups | None) -> AP
             found=find_topic(body.name),
             studies=[study for topic in Topic if (study := StudyOut.of(topic))],
         )
-
-    @private.put("/habits/order", status_code=204)
-    def order_habits(body: OrderIn) -> None:
-        admin.order_habits(body.ids)
 
     @private.put("/habits/{habit_id}")
     def update_habit(habit_id: int, body: HabitEdit) -> AdminHabitOut:

@@ -4,6 +4,7 @@ import {h, screenName} from './dom.js';
 import * as history from './history.js';
 import {askReasons} from './reasons.js';
 import {formatTime, loadStrings, setLocale, t} from './i18n.js';
+import {isDragging} from './drag.js';
 import {connect} from './live.js';
 import * as night from './night.js';
 import * as views from './views.js';
@@ -47,6 +48,7 @@ function selected() {
 }
 
 function render() {
+  if (isDragging()) return; // Letting go draws the page again.
   const focused = document.activeElement?.dataset?.key;
   if (!board) {
     el('main').replaceChildren(...needsSetup ? views.welcome(address) : views.message(t('loading'), ''));
@@ -249,6 +251,21 @@ const actions = {
     } catch {
       toast(t('error_save'));
     }
+  },
+
+  /** Show habits in a new order, leaving those that are not on this page in place. */
+  reorder(ids) {
+    if (!ids) {
+      render();
+      return;
+    }
+    const before = board.habits.map(habit => habit.id);
+    const arrange = order => save(() => {
+      const queue = order.map(id => board.habits.find(habit => habit.id === id)).filter(Boolean);
+      board.habits = board.habits.map(habit => order.includes(habit.id) ? queue.shift() : habit);
+    }, async () => (await api.orderHabits(order)).revision);
+    toast(t('suggest_moved'), () => arrange(before));
+    arrange(ids);
   },
 
   askReasons(person, own) {

@@ -16,6 +16,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - Named screens with their own default view.
 - First-run setup in the browser, and a password-protected settings page to add, edit, reorder and
   archive habits.
+- One list of habits that anyone can drag into another order, with a tiny mark for the time of day.
 - Setup on a wall screen with its own keyboard, or on a phone with a QR code.
 - Night mode for each screen: dimmed or off, with wake on touch. On a Raspberry Pi the backlight follows.
 - A notice when a screen loses its connection, and kiosks that wait for the server.

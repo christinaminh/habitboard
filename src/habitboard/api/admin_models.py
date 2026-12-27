@@ -248,7 +248,3 @@ class BackupsOut(BaseModel):
             copies_elsewhere=backups.copies_elsewhere,
             problem=backups.problem,
         )
-
-
-class OrderIn(BaseModel):
-    ids: list[int] = Field(max_length=1000, description="In the order to show them")

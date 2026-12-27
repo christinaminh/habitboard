@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from playwright.sync_api import Browser, Page, expect, sync_playwright
+from playwright.sync_api import Browser, Locator, Page, expect, sync_playwright
 
 from habitboard.core.habits import Checkbox, Count, Daily, Rule
 from habitboard.core.household import Household
@@ -71,3 +71,34 @@ def open_screen(browser: Browser) -> Iterator[OpenScreen]:
     for context in contexts:
         context.close()
     assert errors == []
+
+
+def drag(
+    page: Page,
+    item: Locator,
+    target: Locator,
+    hold: float = 0,
+    meanwhile: Callable[[], object] = lambda: None,
+) -> None:
+    """Drag with a real touch, so the browser may decide to scroll instead."""
+    boxes = item.bounding_box(), target.bounding_box()
+    assert boxes[0] and boxes[1]
+    x = boxes[0]["x"] + min(40, boxes[0]["width"] / 2)
+    start, end = (box["y"] + box["height"] / 2 for box in boxes if box)
+    if start != end:
+        end += 12 if end > start else -12
+    client = page.context.new_cdp_session(page)
+
+    def touch(kind: str, *points: dict[str, float]) -> None:
+        client.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": list(points)})
+
+    touch("touchStart", {"x": x, "y": start})
+    page.wait_for_timeout(hold * 1000)
+    if start != end:
+        for step in range(1, 11):
+            touch("touchMove", {"x": x, "y": start + (end - start) * step / 10})
+            page.wait_for_timeout(20)
+            if step == 5:
+                meanwhile()
+        page.wait_for_timeout(100)
+    touch("touchEnd")

@@ -137,9 +137,9 @@ class Habit:
         return self.topic or find_topic(self.name)
 
     @property
-    def day_order(self) -> tuple[int, int, int]:
-        """Sorts habits in the order they are done during a day."""
-        return self.time_of_day.position, self.sort_order, self.id
+    def place(self) -> tuple[int, int]:
+        """Sorts habits in the order the household chose."""
+        return self.sort_order, self.id
 
     @property
     def is_shared(self) -> bool:

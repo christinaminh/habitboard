@@ -170,9 +170,15 @@ class AdminService:
             schedule = self._in_household_weeks(schedule)
         if (schedule, goal) != (latest.schedule, latest.goal):
             habit = self._store.change_rule(habit_id, self._board.today(), schedule, goal)
-        if time_of_day is not habit.time_of_day:
-            habit = replace(habit, time_of_day=time_of_day, sort_order=self._last_place())
-        habit = replace(habit, name=name, icon=icon, cue=cue, small_step=small_step, topic=topic)
+        habit = replace(
+            habit,
+            name=name,
+            icon=icon,
+            time_of_day=time_of_day,
+            cue=cue,
+            small_step=small_step,
+            topic=topic,
+        )
         self._store.update_habit(habit)
         self._board.changed()
         return habit
@@ -190,10 +196,6 @@ class AdminService:
         habit = self._store.restore_habit(habit_id, self._board.today())
         self._board.changed()
         return habit
-
-    def order_habits(self, habit_ids: Sequence[int]) -> None:
-        self._store.order_habits(habit_ids)
-        self._board.changed()
 
     def _last_place(self) -> int:
         return max((habit.sort_order for habit in self.habits()), default=-1) + 1

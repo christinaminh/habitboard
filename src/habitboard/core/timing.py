@@ -20,7 +20,7 @@ _STARTS = ((21, TimeOfDay.NIGHT), (17, TimeOfDay.EVENING), (12, TimeOfDay.AFTERN
 
 @dataclass(frozen=True)
 class Suggestion:
-    """Move a habit to another time of day, or before another habit at the same time."""
+    """Move a habit to another time of day, or before another habit."""
 
     habit_id: int
     time_of_day: TimeOfDay
@@ -56,12 +56,21 @@ def suggest(
     times = _times(completions, clock, today)
     moves = [move for habit in simple if (move := _better_time(habit, times, clock))]
     moving = {move.habit_id for move in moves}
-    for part in TimeOfDay:
-        settled = [h for h in simple if h.time_of_day is part and h.id not in moving]
-        for index, habit in enumerate(settled):
-            if move := _better_place(habit, settled[:index], times):
-                moves.append(move)
+    settled = [habit for habit in simple if habit.id not in moving]
+    for index, habit in enumerate(settled):
+        if move := _better_place(habit, settled[:index], times):
+            moves.append(move)
     return moves
+
+
+def place_for(habits: Sequence[Habit], part: TimeOfDay) -> int:
+    """Return where a habit done at a time of day fits best among others in board order."""
+    timed = [(n, h.time_of_day.position) for n, h in enumerate(habits) if h.time_of_day != "any"]
+    if earlier := [n for n, position in timed if position <= part.position]:
+        return earlier[-1] + 1
+    if part is TimeOfDay.MORNING:
+        return 0
+    return timed[0][0] if timed else len(habits)
 
 
 Times = Mapping[int, Mapping[tuple[int, date], datetime]]

@@ -1,5 +1,6 @@
 /** Builds the page from the board's state. Every tap goes back through `actions`. */
-import {check, h, ring, screenName, textOn} from './dom.js';
+import {check, h, ring, screenName, textOn, timeMark} from './dom.js';
+import {draggable} from './drag.js';
 import {formatDay, formatTime, t} from './i18n.js';
 
 export const colors = color => ({'--person': color, '--on-person': textOn(color)});
@@ -35,31 +36,24 @@ export function tabs(board, selected, actions) {
   ];
 }
 
-/** Everyone's tasks in the order of the day: a row for each habit, a column for each person. */
+/** Everyone's tasks: a row for each habit, a column for each person. */
 export function overview(board, screen, actions) {
   const rows = board.habits.filter(habit => habit.people.some(isOpen));
   return [
-    h('div', {class: 'board', style: {'--people': board.people.length}},
+    draggable(h('div', {class: 'board', style: {'--people': board.people.length}},
       h('div', {class: 'board-row board-head'}, h('span', {class: 'board-name'}),
         h('div', {class: 'cells'}, ...board.people.map(p => personHead(p, actions)))),
-      ...byTimeOfDay(rows, habit => habit).flatMap(([title, habits]) => [
-        title && h('h3', {}, title), ...habits.map(habit => boardRow(habit, board, actions)),
-      ]),
+      ...rows.map(habit => boardRow(habit, board, actions)),
       rows.length ? null
         : h('p', {class: 'muted'}, board.habits.length ? t('nothing_due') : t('no_habits'))),
+    {ignore: '.cells', onEnd: actions.reorder}),
+    rows.length > 1 ? h('p', {class: 'muted hint'}, t('hold_to_move')) : null,
     board.habits.length ? null : h('a', {class: 'primary button', href: adminAddress('#habits/new')}, t('add_habit')),
     suggestion(board, actions),
     h('button', {class: 'plain', 'data-key': 'change-screen', onclick: actions.chooseScreen},
       screen ? t('this_screen', {name: screen.name}) : t('no_screen')),
     h('a', {class: 'plain', href: adminAddress()}, t('settings')),
   ];
-}
-
-/** Group items that are already in day order. There is no title if nothing has a set time. */
-function byTimeOfDay(items, habitOf) {
-  const groups = Map.groupBy(items, item => habitOf(item).time_of_day);
-  if (groups.size === 1 && groups.has('any')) return [[null, items]];
-  return [...groups].map(([part, group]) => [t(`time_${part}`), group]);
 }
 
 /** One suggestion at a time, so the tasks stay the main thing. */
@@ -93,6 +87,10 @@ function encouragement(board, habit, progress) {
   return choices[(Date.parse(board.day) / 86_400_000 + habit.id) % choices.length];
 }
 
+export function habitName(habit) {
+  return h('strong', {}, habit.name, timeMark(habit.time_of_day, t(`time_${habit.time_of_day}`)));
+}
+
 /** Why the habit is worth it: the person's own words if given, then what a study found. */
 function reasons({study}, why) {
   return [why, study && t('study', {finding: t(`why_${study.topic}`), source: study.source})]
@@ -121,11 +119,11 @@ function boardRow(habit, board, actions) {
   const kind = habit.people.map(item => encouragement(board, habit, item)).find(Boolean);
   // Only where there is a message already, to keep the board easy to scan.
   const missed = habit.people.some(item => item.was_missed && item.encouragement);
-  return h('div', {class: `board-row board-habit ${isFinished ? 'is-finished' : ''}`},
+  return h('div', {class: `board-row board-habit ${isFinished ? 'is-finished' : ''}`, 'data-item': habit.id},
     h('span', {class: 'board-name'},
       h('span', {class: 'habit-icon', 'aria-hidden': 'true'}, habit.icon || '•'),
       h('span', {class: 'habit-text'},
-        h('strong', {}, habit.name),
+        habitName(habit),
         details && h('span', {class: 'muted'}, details),
         kind && h('span', {class: 'encouragement'}, kind),
         ...missed ? reasons(habit, isOwn && habit.people[0].why).slice(0, 1) : [])),
@@ -239,20 +237,19 @@ export function personView(board, person, actions) {
   const later = own.filter(({progress}) => !isOpen(progress));
   const section = (title, items) => items.length ? [
     h('h3', {}, title),
-    h('div', {class: 'habits'}, ...items.flatMap(item => [
+    draggable(h('div', {class: 'habits'}, ...items.flatMap(item => [
       habitCard(item, board, actions),
       item.progress.ask_why && h('button', {
         class: 'plain', 'data-key': 'ask-why', onclick: () => actions.askReasons(person, [item]),
       }, t('reasons_ask')),
-    ]).filter(Boolean)),
+    ]).filter(Boolean)), {ignore: '.minus, .plain', onEnd: actions.reorder}),
   ] : [];
   return [
     h('div', {class: 'person-page', style: colors(person.color)},
       h('div', {class: 'person-summary'},
         avatar(person), h('h2', {}, person.name), h('p', {}, progressText(person))),
       own.length ? null : h('p', {class: 'muted'}, t('no_habits')),
-      ...byTimeOfDay(open, ({habit}) => habit)
-        .flatMap(([title, items]) => section(title ?? t('today'), items)),
+      ...section(t('today'), open),
       ...section(t('not_due'), later),
       own.length ? streaks(person, own, actions) : null),
   ];
@@ -298,7 +295,7 @@ function habitCard({habit, progress}, board, actions) {
   },
   h('span', {class: 'habit-icon', 'aria-hidden': 'true'}, habit.icon || '•'),
   h('span', {class: 'habit-text'},
-    h('strong', {}, habit.name),
+    habitName(habit),
     details && h('span', {class: 'muted'}, details),
     kind && h('span', {class: 'encouragement'}, kind),
     ...progress.was_missed ? reasons(habit, progress.why) : []),
@@ -308,7 +305,7 @@ function habitCard({habit, progress}, board, actions) {
     'aria-label': t('take_one_away', {habit: habit.name}),
     onclick: () => actions.takeAway(habit, progress),
   }, '−') : null;
-  return h('div', {class: `habit ${markState(habit, progress)}`}, card, minus);
+  return h('div', {class: `habit ${markState(habit, progress)}`, 'data-item': habit.id}, card, minus);
 }
 
 function streaks(person, items, actions) {

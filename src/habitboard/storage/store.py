@@ -300,7 +300,7 @@ class Store:
             for row in db.execute("SELECT * FROM habit_rules ORDER BY habit_id, effective_from"):
                 rules.setdefault(row["habit_id"], []).append(_rule(row))
         habits = [_habit(row, rules[row["id"]]) for row in rows]
-        return sorted(habits, key=lambda habit: habit.day_order)
+        return sorted(habits, key=lambda habit: habit.place)
 
     def habit(self, habit_id: int) -> Habit:
         with self._db.read() as db:

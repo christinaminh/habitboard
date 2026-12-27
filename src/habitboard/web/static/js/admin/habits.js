@@ -2,7 +2,7 @@
 import * as api from '../api.js';
 import {h} from '../dom.js';
 import {formatDay, t} from '../i18n.js';
-import {suggestionText} from '../views.js';
+import {habitName, suggestionText} from '../views.js';
 import {choice, field, form, group, Problem, sortable, submit, weekdays} from './forms.js';
 
 const ICONS = [
@@ -26,21 +26,6 @@ export async function render(app, argument, board) {
 function list(app, habits, board) {
   const active = habits.filter(habit => !habit.archived_on);
   const archived = habits.filter(habit => habit.archived_on);
-  const section = (title, own) => {
-    if (!own.length) return [];
-    return [h('h2', {}, title), sortable(own, {
-      open: habit => app.go(`habits/${habit.id}`), content: habit => summary(habit, board),
-      name: habit => habit.name,
-      onMove: async moved => {
-        // Only this section changes places, within the slots it already has.
-        const queue = [...moved];
-        const order = active.map(habit => own.includes(habit) ? queue.shift() : habit);
-        await api.orderHabits(order.map(habit => habit.id))
-          .catch(() => app.notify(t('error_save')));
-        app.go('habits');
-      },
-    })];
-  };
   return [
     h('h1', {}, t('page_habits')),
     ...board.suggestions.map(item => suggestion(app, item, habits)),
@@ -48,7 +33,14 @@ function list(app, habits, board) {
     h('div', {class: 'actions'}, h('button', {
       class: 'primary', onclick: () => app.go('habits/new'),
     }, t('add_habit'))),
-    ...TIMES.flatMap(part => section(t(`time_${part}`), active.filter(habit => habit.time_of_day === part))),
+    sortable(active, {
+      open: habit => app.go(`habits/${habit.id}`), content: habit => summary(habit, board),
+      name: habit => habit.name,
+      onMove: async moved => {
+        await api.orderHabits(moved.map(habit => habit.id)).catch(() => app.notify(t('error_save')));
+        app.go('habits');
+      },
+    }),
     ...archived.length ? [
       h('h2', {}, t('archived')),
       h('ul', {class: 'list'}, ...archived.map(habit => h('li', {class: 'item'},
@@ -91,7 +83,7 @@ function summary(habit, board) {
     && t('archived_on', {day: formatDay(habit.archived_on, {dateStyle: 'medium'})});
   return [
     h('span', {class: 'item-icon', 'aria-hidden': 'true'}, habit.icon || '•'),
-    h('span', {}, h('strong', {}, habit.name),
+    h('span', {}, habitName(habit),
       h('small', {}, ended || [who, habit.cue, when, target].filter(Boolean).join(' · '))),
   ];
 }
