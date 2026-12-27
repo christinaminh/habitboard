@@ -100,6 +100,7 @@ function open(target) {
   clearTimeout(hiding);
   field = target;
   field.inputMode = 'none';
+  field.spellcheck = false;
   isPassword = field.type === 'password';
   page = field.type === 'number' ? 'symbols' : 'letters';
   shift = wantsCapital();

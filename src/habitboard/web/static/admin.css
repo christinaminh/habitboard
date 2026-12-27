@@ -45,6 +45,7 @@ input[type="checkbox"] { width: 1.4rem; height: 1.4rem; margin: 0; }
 .primary { flex: 1; }
 .secondary { background: var(--card); }
 .button { margin: .8rem 0 1.4rem; }
+[data-typing] { scrollbar-width: none; }
 [data-typing] #main { padding-bottom: calc(var(--keyboard) + 2rem); }
 .danger { color: var(--missed); }
 button:disabled { opacity: .35; cursor: default; }
