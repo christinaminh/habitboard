@@ -1,6 +1,6 @@
 """The JSON shapes of the admin API."""
 
-from datetime import date, time
+from datetime import date, datetime, time
 from typing import Annotated, Self
 from zoneinfo import ZoneInfo, available_timezones
 
@@ -15,6 +15,7 @@ from habitboard.api.models import (
     schedule_out,
 )
 from habitboard.auth import MIN_PASSWORD_LENGTH
+from habitboard.backup import Backups
 from habitboard.core.habits import (
     Checkbox,
     Count,
@@ -223,6 +224,27 @@ class AdminHabitOut(BaseModel):
             goal=goal_out(latest.goal),
             started_on=item.started_on,
             archived_on=item.archived_on,
+        )
+
+
+class BackupsOut(BaseModel):
+    folder: str
+    keep: int = Field(description="How many days are kept")
+    count: int
+    last_at: datetime | None
+    copies_elsewhere: bool = Field(description="Whether backup_command is set")
+    problem: str | None = Field(description="Why the last backup failed, if it did")
+
+    @classmethod
+    def of(cls, backups: Backups) -> "BackupsOut":
+        files = backups.files()
+        return cls(
+            folder=str(backups.folder.absolute()),
+            keep=backups.keep,
+            count=len(files),
+            last_at=files[0].made_at if files else None,
+            copies_elsewhere=backups.copies_elsewhere,
+            problem=backups.problem,
         )
 
 

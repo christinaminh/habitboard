@@ -16,5 +16,9 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - Named screens with their own default view.
 - First-run setup in the browser, and a password-protected settings page to add, edit, reorder and
   archive habits.
+- An installer that runs the server as a systemd service without root, and goes back to the old version
+  if an upgrade does not start.
+- Daily backups, with an optional command to copy them elsewhere, and a way to restore one.
+- `deploy.sh`, to install the last commit on your own devices.
 - Settings from a file or environment variables, and a `--demo` mode.
 - A kiosk setup script for Raspberry Pi OS, with a placeholder page that tests touch.

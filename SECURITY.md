@@ -17,3 +17,4 @@ This is a volunteer project, so response times are best effort. Fixes go into th
 - The first person to open a new install can set it up, so do that right after installing.
 - By default the connection is plain HTTP, so someone who can already read your network traffic could
   see the password. Use one that you do not use anywhere else.
+- The server runs as a normal user, never as root. Its data and backups are only readable by that user.

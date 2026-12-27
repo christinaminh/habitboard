@@ -11,6 +11,7 @@ from habitboard.api.admin_routes import add_auth_error_handlers, admin_router
 from habitboard.api.live import LiveBoard
 from habitboard.api.routes import add_error_handlers, api_router
 from habitboard.auth import Auth
+from habitboard.backup import Backups
 from habitboard.service import BoardService
 from habitboard.web.pages import add_pages
 
@@ -42,7 +43,10 @@ class HeadersMiddleware:
 
 
 def create_app(
-    service: BoardService, live: LiveBoard | None = None, auth: Auth | None = None
+    service: BoardService,
+    live: LiveBoard | None = None,
+    auth: Auth | None = None,
+    backups: Backups | None = None,
 ) -> FastAPI:
     auth = auth or Auth(service.store, service.now)
     admin = AdminService(service.store, service)
@@ -56,7 +60,7 @@ def create_app(
 
     app.add_middleware(HeadersMiddleware)
     app.include_router(api_router(service, live or LiveBoard(service), auth))
-    app.include_router(admin_router(admin, auth))
+    app.include_router(admin_router(admin, auth, backups))
     add_error_handlers(app)
     add_auth_error_handlers(app)
     add_pages(app, service.store)

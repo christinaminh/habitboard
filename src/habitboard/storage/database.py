@@ -92,6 +92,11 @@ class Database:
         partial.unlink(missing_ok=True)
         with closing(self._connect()) as source, closing(sqlite3.connect(partial)) as copy:
             source.backup(copy)
+            # One file on its own, without WAL files next to it.
+            copy.execute("PRAGMA journal_mode = DELETE")
+            if copy.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                raise DatabaseError(f"the copy of {self.path} is damaged")
+        partial.chmod(0o600)
         partial.replace(target)
 
     def version(self) -> int:

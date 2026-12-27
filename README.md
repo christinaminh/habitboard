@@ -4,8 +4,8 @@ A self-hosted household habit board. Touchscreens in different rooms show the sa
 can tap a habit to mark it done, and every screen updates right away. Shared habits are ones everyone
 does themselves, each with their own check mark.
 
-> **Status: early development.** The board and its settings work, but there is no installer yet.
-> The first release will be v0.1.0.
+> **Status: early development.** It works, and can be
+> [installed from a copy of the repository](docs/installation.md). The first release will be v0.1.0.
 
 ## Try the demo
 
@@ -16,6 +16,11 @@ uv run habitboard --demo
 ```
 
 Then open <http://127.0.0.1:8080>. The household is made up, and changes are lost when you stop it.
+
+## Install
+
+See [installing the server](docs/installation.md) and [backups](docs/backups.md). It runs on a Raspberry
+Pi or another Linux computer at home, without root, and starts by itself.
 
 ## Goals
 

@@ -21,6 +21,13 @@ class Config(BaseModel):
     host: str = "127.0.0.1"
     port: int = Field(default=8080, ge=1, le=65535)
     data_dir: Path = Path("data")
+    backup_dir: Path | None = None
+    backup_keep: int = Field(default=30, ge=1, le=3650)
+    backup_command: str = ""
+
+    @property
+    def backup_path(self) -> Path:
+        return self.backup_dir or self.data_dir / "backups"
 
     @property
     def database_path(self) -> Path:

@@ -6,15 +6,19 @@ import uvicorn
 
 from habitboard.api.app import create_app
 from habitboard.api.live import LiveBoard
+from habitboard.backup import Backups
 from habitboard.service import BoardService
 
 
 class Server(uvicorn.Server):
-    def __init__(self, service: BoardService, host: str, port: int) -> None:
+    def __init__(
+        self, service: BoardService, host: str, port: int, backups: Backups | None = None
+    ) -> None:
+        self._backups = backups
         self._live = LiveBoard(service)
         super().__init__(
             uvicorn.Config(
-                create_app(service, self._live),
+                create_app(service, self._live, backups=backups),
                 host=host,
                 port=port,
                 log_level="warning",
@@ -22,7 +26,14 @@ class Server(uvicorn.Server):
             )
         )
 
+    async def startup(self, sockets: list[socket.socket] | None = None) -> None:
+        await super().startup(sockets)
+        if self._backups and self.started:
+            self._backups.start()
+
     async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
         # Screens stay connected, so waiting for them to finish would never end.
         self._live.close()
+        if self._backups:
+            self._backups.stop()
         await super().shutdown(sockets)

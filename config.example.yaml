@@ -9,3 +9,14 @@ port: 8080
 
 # Where the database is stored.
 data_dir: data
+
+# Where the daily backups go. Empty means a "backups" folder inside data_dir.
+backup_dir:
+
+# How many daily backups to keep.
+backup_keep: 30
+
+# A command to run after each backup, for example to copy it to another device. The file is in
+# $HABITBOARD_BACKUP_FILE.
+# backup_command: rclone copy "$HABITBOARD_BACKUP_FILE" my-storage:habitboard
+backup_command: ""

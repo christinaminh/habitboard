@@ -1,6 +1,7 @@
 """Setup, login and the admin API."""
 
 import socket
+from contextlib import suppress
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
@@ -11,6 +12,7 @@ from habitboard.admin import AdminService
 from habitboard.api.admin_models import (
     AdminHabitOut,
     AdminPersonOut,
+    BackupsOut,
     HabitEdit,
     HabitIn,
     HouseholdSettings,
@@ -35,8 +37,10 @@ from habitboard.auth import (
     WrongPasswordError,
     csrf_token,
 )
+from habitboard.backup import Backups
 from habitboard.core.reasons import Topic, find_topic
 from habitboard.images import MAX_BYTES, BadImageError
+from habitboard.storage.store import NotFoundError
 from habitboard.storage.transfer import BadExportError, Export
 
 COOKIE = "habitboard_session"
@@ -60,7 +64,7 @@ def is_admin(auth: Auth, request: Request) -> bool:
     return request.headers.get(CSRF_HEADER) == csrf_token(token)
 
 
-def admin_router(admin: AdminService, auth: Auth) -> APIRouter:
+def admin_router(admin: AdminService, auth: Auth, backups: Backups | None) -> APIRouter:
     def require_admin(request: Request) -> None:
         if not is_admin(auth, request):
             raise LoginRequiredError
@@ -128,6 +132,20 @@ def admin_router(admin: AdminService, auth: Auth) -> APIRouter:
         """Change the household. A new week start applies to habits added later."""
         admin.save_household(body.to_domain())
         return body
+
+    @private.get("/backups")
+    def backup_status() -> BackupsOut | None:
+        """Return how the daily backups are going, or null if this server makes none."""
+        return BackupsOut.of(backups) if backups else None
+
+    @private.post("/backups")
+    def back_up() -> BackupsOut:
+        """Back up now, replacing an earlier backup from today."""
+        if backups is None:
+            raise NotFoundError("backups")
+        with suppress(Exception):  # What went wrong is in `problem`, and in the log.
+            backups.run()
+        return BackupsOut.of(backups)
 
     @private.get("/export", response_model=Export)
     def export(response: Response) -> Export:

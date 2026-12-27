@@ -28,6 +28,11 @@ export function formatDay(day, options) {
     .format(new Date(`${day}T00:00:00Z`));
 }
 
+export function formatMoment(moment, timeZone) {
+  return new Intl.DateTimeFormat(locale, {dateStyle: 'medium', timeStyle: 'short', timeZone})
+    .format(moment);
+}
+
 export function formatTime(moment, timeZone) {
   return new Intl.DateTimeFormat(locale, {hour: 'numeric', minute: '2-digit', timeZone})
     .format(moment);

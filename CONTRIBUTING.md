@@ -32,6 +32,9 @@ Chrome, or Edge with `HABITBOARD_TEST_BROWSER=msedge`:
 uv run pytest -m browser
 ```
 
+`tests/install/test_install.sh` installs, upgrades and removes the server for real, so it only runs in
+CI.
+
 ## Guidelines
 
 - Keep business logic in `core/`, pure and unit-tested. See [the architecture](docs/architecture.md).

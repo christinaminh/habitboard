@@ -1,7 +1,7 @@
 /** Household details and the admin password. */
 import * as api from '../api.js';
 import {h} from '../dom.js';
-import {t} from '../i18n.js';
+import {formatMoment, t} from '../i18n.js';
 import {field, form, newPassword, submit} from './forms.js';
 import {householdFields} from './household.js';
 
@@ -9,6 +9,7 @@ export async function render(app, argument, board) {
   const household = householdFields(board.household);
   const current = h('input', {type: 'password', autocomplete: 'current-password', required: true, maxlength: 200});
   const password = newPassword();
+  const backups = await api.backups();
   return [
     h('h1', {}, t('page_settings')),
     form(async () => {
@@ -17,6 +18,7 @@ export async function render(app, argument, board) {
       app.go('settings');
     }, ...household.fields, h('div', {class: 'actions'}, submit(t('save')))),
     h('h2', {}, t('your_data')),
+    ...backups ? [backupStatus(app, backups, board.household.time_zone)] : [],
     ...yourData(app),
     h('h2', {}, t('change_password')),
     form(async () => {
@@ -35,6 +37,35 @@ export async function render(app, argument, board) {
       },
     }, t('log_out'))),
   ];
+}
+
+function backupStatus(app, backups, timeZone) {
+  const box = h('div');
+  const show = ({last_at: last, count, keep, folder, copies_elsewhere: elsewhere, problem}) => {
+    const button = h('button', {
+      class: 'secondary',
+      onclick: async () => {
+        button.disabled = true;
+        try {
+          const now = await api.backUp();
+          show(now);
+          if (!now.problem) app.notify(t('backed_up'));
+        } catch {
+          button.disabled = false;
+          app.notify(t('error_save'));
+        }
+      },
+    }, t('back_up_now'));
+    box.replaceChildren(
+      problem ? h('p', {class: 'error', role: 'alert'}, t('backup_problem', {problem})) : '',
+      h('p', {}, last ? t('last_backup', {when: formatMoment(new Date(last), timeZone)}) : t('no_backup')),
+      h('p', {class: 'muted'}, t('backup_hint', {keep, count}), ' ',
+        elsewhere ? t('backup_copied') : t('backup_not_copied')),
+      h('p', {class: 'address'}, folder),
+      h('div', {class: 'actions'}, button));
+  };
+  show(backups);
+  return box;
 }
 
 function yourData(app) {
