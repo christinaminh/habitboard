@@ -19,6 +19,7 @@ from pydantic import (
 )
 
 from habitboard.core.household import AvatarKind
+from habitboard.core.reasons import Topic
 from habitboard.images import BadImageError, clean_png
 from habitboard.storage.codec import moment_to_text
 from habitboard.storage.database import Database
@@ -124,6 +125,8 @@ class HabitItem(Item):
     time_of_day: Literal["morning", "afternoon", "evening", "night", "any"]
     cue: str = Field(max_length=40)
     small_step: str = Field(max_length=40)
+    topic: Topic | None
+    why: str = Field(max_length=80)
     archived_on: date | None
     rules: list[RuleItem] = Field(min_length=1)
 
@@ -193,8 +196,8 @@ def export_household(database: Database, app_version: str, now: datetime) -> Exp
             "ORDER BY sort_order, id"
         )
         habits = rows(
-            "SELECT id, name, icon, owner_id, time_of_day, cue, small_step, archived_on "
-            "FROM habits ORDER BY sort_order, id"
+            "SELECT id, name, icon, owner_id, time_of_day, cue, small_step, topic, why, "
+            "archived_on FROM habits ORDER BY sort_order, id"
         )
         return Export.model_validate(
             {
@@ -277,11 +280,11 @@ def _insert(db: sqlite3.Connection, data: Export) -> None:
         ],
     )  # fmt: skip
     db.executemany(
-        "INSERT INTO habits (id, name, icon, owner_id, time_of_day, cue, small_step, archived_on, "
-        "sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO habits (id, name, icon, owner_id, time_of_day, cue, small_step, topic, why, "
+        "archived_on, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             (h.id, h.name, h.icon, h.owner_id, h.time_of_day, h.cue, h.small_step,
-             _day(h.archived_on), order)
+             h.topic, h.why, _day(h.archived_on), order)
             for order, h in enumerate(data.habits)
         ],
     )  # fmt: skip

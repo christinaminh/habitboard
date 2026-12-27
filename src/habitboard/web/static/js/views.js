@@ -92,6 +92,12 @@ function encouragement(board, habit, progress) {
   return choices[(Date.parse(board.day) / 86_400_000 + habit.id) % choices.length];
 }
 
+/** Why the habit is worth it: the person's own words, then what a study found. */
+function reasons({why, study}) {
+  return [why, study && t('study', {finding: t(`why_${study.topic}`), source: study.source})]
+    .filter(Boolean).map(text => h('span', {class: 'reason'}, text));
+}
+
 function personHead(person, actions) {
   const {done_today: done, due_today: due} = person;
   return h('button', {
@@ -110,13 +116,16 @@ function boardRow(habit, board, actions) {
     .filter(Boolean).join(' · ');
   // No name, so nobody is singled out on a shared screen.
   const kind = habit.people.map(item => encouragement(board, habit, item)).find(Boolean);
+  // Only where there is a message already, to keep the board easy to scan.
+  const missed = habit.people.some(item => item.was_missed && item.encouragement);
   return h('div', {class: `board-row board-habit ${isFinished ? 'is-finished' : ''}`},
     h('span', {class: 'board-name'},
       h('span', {class: 'habit-icon', 'aria-hidden': 'true'}, habit.icon || '•'),
       h('span', {class: 'habit-text'},
         h('strong', {}, habit.name),
         details && h('span', {class: 'muted'}, details),
-        kind && h('span', {class: 'encouragement'}, kind))),
+        kind && h('span', {class: 'encouragement'}, kind),
+        ...missed ? reasons(habit).slice(0, 1) : [])),
     h('div', {class: 'cells'}, ...board.people.map(person => {
       const progress = habit.people.find(item => item.person_id === person.id);
       return progress ? cell(habit, progress, person, actions) : h('span');
@@ -277,7 +286,8 @@ function habitCard({habit, progress}, board, actions) {
   h('span', {class: 'habit-text'},
     h('strong', {}, habit.name),
     details && h('span', {class: 'muted'}, details),
-    kind && h('span', {class: 'encouragement'}, kind)),
+    kind && h('span', {class: 'encouragement'}, kind),
+    ...progress.was_missed ? reasons(habit) : []),
   mark(habit, progress));
   const minus = isCount && progress.amount > 0 ? h('button', {
     class: 'minus', 'data-key': `minus-${habit.id}`,

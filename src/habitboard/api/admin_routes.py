@@ -16,6 +16,7 @@ from habitboard.api.admin_models import (
     HouseholdSettings,
     ImageOut,
     ImportOut,
+    NameIn,
     OrderIn,
     PasswordChangeIn,
     PasswordIn,
@@ -23,8 +24,9 @@ from habitboard.api.admin_models import (
     ScreenEdit,
     SessionOut,
     SetupIn,
+    StudiesOut,
 )
-from habitboard.api.models import ErrorOut
+from habitboard.api.models import ErrorOut, StudyOut
 from habitboard.auth import (
     SESSION_LENGTH,
     Auth,
@@ -33,6 +35,7 @@ from habitboard.auth import (
     WrongPasswordError,
     csrf_token,
 )
+from habitboard.core.reasons import Topic, find_topic
 from habitboard.images import MAX_BYTES, BadImageError
 from habitboard.storage.transfer import BadExportError, Export
 
@@ -229,7 +232,17 @@ def admin_router(admin: AdminService, auth: Auth) -> APIRouter:
                 body.time_of_day,
                 body.cue,
                 body.small_step,
+                body.topic,
+                body.why,
             )
+        )
+
+    @private.post("/studies")
+    def studies(body: NameIn) -> StudiesOut:
+        """Return the studies to choose from, and which fits a habit's name."""
+        return StudiesOut(
+            found=find_topic(body.name),
+            studies=[study for topic in Topic if (study := StudyOut.of(topic))],
         )
 
     @private.put("/habits/order", status_code=204)
@@ -249,6 +262,8 @@ def admin_router(admin: AdminService, auth: Auth) -> APIRouter:
                 body.time_of_day,
                 body.cue,
                 body.small_step,
+                body.topic,
+                body.why,
             )
         )
 

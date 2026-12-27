@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from threading import Lock
 
 from habitboard.core.days import BACKFILL_DAYS, can_edit
-from habitboard.core.encouragement import Encouragement, encourage
+from habitboard.core.encouragement import Encouragement, encourage, was_missed
 from habitboard.core.habits import Completion, Habit, Paused, Rule
 from habitboard.core.household import Household, Person
 from habitboard.core.screens import Screen
@@ -56,6 +56,8 @@ class Progress:
     consistency: Consistency
     encouragement: Encouragement | None
     """Set for at most one habit per person, so that it stays welcome."""
+    was_missed: bool
+    """Still to be done today, and missed the last time."""
     recent: list[tuple[date, DayStatus]]
     """The last 7 days, ending today."""
     completions: list[Completion]
@@ -331,6 +333,7 @@ def _progress(
         habit_streak(habit, totals, today),
         consistency(habit, totals, today),
         encourage(habit, totals, today),
+        was_missed(habit, totals, today),
         [(day, day_status(habit, day, totals, today)) for day in days],
         taps,
     )

@@ -21,6 +21,7 @@ from habitboard.core.habits import (
     TimeOfDay,
 )
 from habitboard.core.household import Avatar, AvatarKind, Household, Person
+from habitboard.core.reasons import Topic
 from habitboard.core.screens import Screen, make_slug
 from habitboard.storage.codec import (
     goal_from_json,
@@ -302,14 +303,16 @@ class Store:
         time_of_day: TimeOfDay = TimeOfDay.ANY,
         cue: str = "",
         small_step: str = "",
+        topic: Topic | None = None,
+        why: str = "",
     ) -> Habit:
         with self._db.write() as db:
             if owner_id is not None:
                 _load_person(db, owner_id)
             cursor = db.execute(
                 "INSERT INTO habits (owner_id, name, icon, sort_order, time_of_day, cue, "
-                "small_step) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (owner_id, name, icon, sort_order, time_of_day, cue, small_step),
+                "small_step, topic, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (owner_id, name, icon, sort_order, time_of_day, cue, small_step, topic, why),
             )
             habit_id = _new_id(cursor)
             _save_rule(db, habit_id, rule)
@@ -323,6 +326,8 @@ class Store:
             time_of_day=time_of_day,
             cue=cue,
             small_step=small_step,
+            topic=topic,
+            why=why,
         )
 
     def update_habit(self, habit: Habit) -> None:
@@ -334,7 +339,7 @@ class Store:
         with self._db.write() as db:
             cursor = db.execute(
                 "UPDATE habits SET name = ?, icon = ?, sort_order = ?, archived_on = ?, "
-                "time_of_day = ?, cue = ?, small_step = ? WHERE id = ?",
+                "time_of_day = ?, cue = ?, small_step = ?, topic = ?, why = ? WHERE id = ?",
                 (
                     habit.name,
                     habit.icon,
@@ -343,6 +348,8 @@ class Store:
                     habit.time_of_day,
                     habit.cue,
                     habit.small_step,
+                    habit.topic,
+                    habit.why,
                     habit.id,
                 ),
             )
@@ -641,6 +648,8 @@ def _habit(row: sqlite3.Row, rules: list[Rule]) -> Habit:
         TimeOfDay(row["time_of_day"]),
         row["cue"],
         row["small_step"],
+        Topic(row["topic"]) if row["topic"] else None,
+        row["why"],
     )
 
 

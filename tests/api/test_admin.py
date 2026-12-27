@@ -242,6 +242,29 @@ def test_one_encouragement_per_person(admin: TestClient, clock: Clock) -> None:
     )
 
 
+def test_every_missed_habit_has_its_reason(admin: TestClient, clock: Clock) -> None:
+    add_habit(admin, name="Read", why="To unwind")
+    add_habit(admin, name="Walk", topic="nature")
+    add_habit(admin, name="Walk", topic="none")
+    new = board(admin)["habits"]
+    clock.now += timedelta(days=1)
+
+    missed = board(admin)["habits"]
+
+    assert not any(p["was_missed"] for h in new for p in h["people"])
+    assert all(p["was_missed"] for h in missed for p in h["people"])
+    assert missed[0]["why"] == "To unwind"
+    assert [h["study"] and h["study"]["topic"] for h in missed] == ["reading", "nature", None]
+    assert missed[0]["study"]["url"].startswith("https://")
+
+
+def test_the_form_can_look_up_a_study(admin: TestClient) -> None:
+    body = admin.post("/api/v1/admin/studies", json={"name": "Drink water"}).json()
+
+    assert body["found"] == "water"
+    assert "none" not in [study["topic"] for study in body["studies"]]
+
+
 def names(client: TestClient) -> list[str]:
     return [p["name"] for p in board(client)["people"]]
 

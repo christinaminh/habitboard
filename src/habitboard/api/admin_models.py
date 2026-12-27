@@ -6,7 +6,14 @@ from zoneinfo import ZoneInfo, available_timezones
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
-from habitboard.api.models import AvatarOut, GoalModel, ScheduleModel, goal_out, schedule_out
+from habitboard.api.models import (
+    AvatarOut,
+    GoalModel,
+    ScheduleModel,
+    StudyOut,
+    goal_out,
+    schedule_out,
+)
 from habitboard.auth import MIN_PASSWORD_LENGTH
 from habitboard.core.habits import (
     Checkbox,
@@ -20,6 +27,7 @@ from habitboard.core.habits import (
     Weekdays,
 )
 from habitboard.core.household import Avatar, AvatarKind, Household, Person
+from habitboard.core.reasons import Topic
 
 
 def _time_zone(value: str) -> str:
@@ -149,6 +157,10 @@ class HabitEdit(In):
     time_of_day: TimeOfDay = TimeOfDay.ANY
     cue: str = Field(default="", max_length=40, description="What it follows, in a few words")
     small_step: str = Field(default="", max_length=40, description="Enough on a hard day")
+    topic: Topic | None = Field(
+        default=None, description="Which study to show after a miss. Null finds it from the name"
+    )
+    why: str = Field(default="", max_length=80, description="Why it matters, in your own words")
     schedule: ScheduleModel
     goal: GoalModel
 
@@ -169,6 +181,15 @@ class HabitEdit(In):
                 return Count(self.goal.target, self.goal.unit)
 
 
+class NameIn(In):
+    name: str = Field(max_length=40)
+
+
+class StudiesOut(BaseModel):
+    found: Topic = Field(description="What the name is about")
+    studies: list[StudyOut]
+
+
 class HabitIn(HabitEdit):
     owner_id: int | None = Field(description="Null for a shared habit. This cannot change later")
 
@@ -181,6 +202,8 @@ class AdminHabitOut(BaseModel):
     time_of_day: TimeOfDay
     cue: str
     small_step: str
+    topic: Topic | None
+    why: str
     schedule: ScheduleModel
     goal: GoalModel
     started_on: date
@@ -197,6 +220,8 @@ class AdminHabitOut(BaseModel):
             time_of_day=item.time_of_day,
             cue=item.cue,
             small_step=item.small_step,
+            topic=item.topic,
+            why=item.why,
             schedule=schedule_out(latest.schedule),
             goal=goal_out(latest.goal),
             started_on=item.started_on,

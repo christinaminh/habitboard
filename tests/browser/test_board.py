@@ -187,3 +187,16 @@ def test_correcting_past_days(service: BoardService, url: str, open_screen: Open
     page.get_by_role("link", name="Stretch").tap()
     expect(page.get_by_text("1 of the last 3 days")).to_be_visible()
     expect(page.locator(".month")).to_be_visible()
+
+
+def test_a_missed_habit_shows_why_it_is_worth_it(url: str, open_screen: OpenScreen) -> None:
+    page = open_screen(f"{url}/screen/living-room")
+    # One line for each person at most on the shared board, and every missed habit on their page.
+    expect(page.locator(".board-habit .reason")).to_have_count(2)
+
+    tab(page, "Ada").tap()
+    expect(page.locator(".habit .reason")).to_have_count(3)
+    expect(card(page, "Read").locator(".reason")).to_contain_text("(Social Science & Medicine")
+
+    card(page, "Read").tap()
+    expect(card(page, "Read").locator(".reason")).to_have_count(0)

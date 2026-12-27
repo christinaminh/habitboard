@@ -28,16 +28,9 @@ class Encouragement(StrEnum):
 
 def encourage(habit: Habit, totals: Totals, today: date) -> Encouragement | None:
     """Return what to say about a habit that is still to be done today."""
-    history = periods(habit, totals, today)
-    if not history or history[-1].outcome is not Outcome.PENDING or totals.get(today, 0):
+    if not _is_waiting(habit, totals, today):
         return None
-    missed = 0
-    done_before = False
-    for period in reversed(history[:-1]):
-        if period.outcome is Outcome.MET:
-            done_before = True
-            break
-        missed += period.outcome is Outcome.MISSED
+    missed, done_before = _last_misses(habit, totals, today)
     if missed >= STUCK_AFTER:
         return Encouragement.RETHINK
     if missed > 1:
@@ -45,3 +38,23 @@ def encourage(habit: Habit, totals: Totals, today: date) -> Encouragement | None
     if missed == 1:
         return Encouragement.PICK_UP if done_before else Encouragement.SMALL_STEP
     return Encouragement.NEW if today - habit.started_on < NEW_FOR else None
+
+
+def was_missed(habit: Habit, totals: Totals, today: date) -> bool:
+    """Whether a habit that is still to be done today was missed the last time."""
+    return _is_waiting(habit, totals, today) and _last_misses(habit, totals, today)[0] > 0
+
+
+def _is_waiting(habit: Habit, totals: Totals, today: date) -> bool:
+    history = periods(habit, totals, today)
+    return bool(history) and history[-1].outcome is Outcome.PENDING and not totals.get(today, 0)
+
+
+def _last_misses(habit: Habit, totals: Totals, today: date) -> tuple[int, bool]:
+    """Return how often it was missed in a row, and whether it was ever done before that."""
+    missed = 0
+    for period in reversed(periods(habit, totals, today)[:-1]):
+        if period.outcome is Outcome.MET:
+            return missed, True
+        missed += period.outcome is Outcome.MISSED
+    return missed, False

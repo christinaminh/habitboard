@@ -96,7 +96,7 @@ function summary(habit, board) {
   ];
 }
 
-function editor(app, habit, board) {
+async function editor(app, habit, board) {
   const schedule = habit?.schedule ?? {kind: 'daily'};
   const goal = habit?.goal ?? {kind: 'checkbox'};
   let owner = habit?.owner_id ?? null;
@@ -115,6 +115,34 @@ function editor(app, habit, board) {
   const smallStep = h('input', {
     value: habit?.small_step ?? '', maxlength: 40, autocomplete: 'off', placeholder: t('small_step_example'),
   });
+  const why = h('input', {
+    value: habit?.why ?? '', maxlength: 80, autocomplete: 'off', placeholder: t('why_own_example'),
+  });
+  const topic = h('select', {onchange: () => showStudy()});
+  const finding = h('p', {class: 'muted'});
+  let studies = [];
+  let found = 'none';
+  const showStudy = () => {
+    const study = studies.find(item => item.topic === (topic.value || found));
+    finding.replaceChildren(...study ? [t(`why_${study.topic}`), ' ',
+      h('a', {href: study.url, target: '_blank', rel: 'noreferrer'}, study.source)] : [t('no_study')]);
+  };
+  const findStudy = async () => {
+    try {
+      ({found, studies} = await api.studies(name.value));
+    } catch {
+      return; // It is only a preview, and saving reports its own errors.
+    }
+    if (!topic.options.length) {
+      topic.append(...[['', t('study_from_name')], ['none', t('study_none')],
+        ...studies.map(item => [item.topic, t(`topic_${item.topic}`)])]
+        .map(([value, label]) => h('option', {value}, label)));
+      topic.value = habit?.topic ?? '';
+    }
+    showStudy();
+  };
+  name.addEventListener('change', findStudy);
+  await findStudy();
   const icon = h('input', {
     value: habit?.icon ?? '', maxlength: 16, autocomplete: 'off', 'aria-label': t('icon'),
     oninput: () => markIcon(),
@@ -168,6 +196,8 @@ function editor(app, habit, board) {
     time_of_day: time,
     cue: cue.value,
     small_step: smallStep.value,
+    why: why.value,
+    topic: topic.value || null,
     schedule: {kind, ...kind === 'weekdays' && {days: [...days].sort()}, ...kind === 'times_per_week' && {times}},
     goal: counts.checked
       ? {kind: 'count', target: Number(target.value), unit: unit.value.trim()} : {kind: 'checkbox'},
@@ -188,6 +218,7 @@ function editor(app, habit, board) {
     habit ? group(t('for_whom'), h('p', {}, ownerName), h('small', {}, t('owner_fixed')))
       : group(t('for_whom'), choice([[null, t('everyone')], ...board.people.map(p => [p.id, p.name])], owner,
         value => { owner = value; }), h('small', {}, t('shared_hint'))),
+    field(t('why_own'), why, t('why_own_hint')),
     group(t('how_often'), choice([
       ['daily', t('every_day')], ['weekdays', t('certain_days')], ['times_per_week', t('times_a_week')],
     ], kind, value => { kind = value; showSchedule(); }), dayPicker, timesPicker),
@@ -195,6 +226,8 @@ function editor(app, habit, board) {
       value => { time = value; }), h('small', {}, t('when_hint'))),
     field(t('cue'), cue, t('cue_hint')),
     field(t('small_step'), smallStep, t('small_step_hint')),
+    field(t('study_label'), topic, t('study_hint')),
+    finding,
     h('label', {class: 'check-field'}, counts, t('counts')),
     countFields,
     group(t('icon'), h('div', {class: 'icons'}, ...icons), field(t('other_icon'), icon)),

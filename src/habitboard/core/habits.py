@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from enum import StrEnum
 
 from habitboard.core.household import Person
+from habitboard.core.reasons import Topic, find_topic
 
 
 class TimeOfDay(StrEnum):
@@ -121,6 +122,10 @@ class Habit:
     """What it follows, in the person's own words, such as "After breakfast"."""
     small_step: str = ""
     """The smallest version worth doing on a hard day, such as "One page"."""
+    topic: Topic | None = None
+    """Which study to show after a miss. None finds it from the name."""
+    why: str = ""
+    """Why it matters, in the person's own words."""
 
     def __post_init__(self) -> None:
         starts = [rule.effective_from for rule in self.rules]
@@ -128,6 +133,10 @@ class Habit:
             raise ValueError("a habit needs at least one rule")
         if starts != sorted(set(starts)):
             raise ValueError("rules must be in date order, with one per day")
+
+    @property
+    def study_topic(self) -> Topic:
+        return self.topic or find_topic(self.name)
 
     @property
     def day_order(self) -> tuple[int, int, int]:

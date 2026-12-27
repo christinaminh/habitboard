@@ -55,6 +55,7 @@ def load_demo(
     ]
     cues = {"Stretch": "After waking up", "Read 20 minutes": "After dinner"}
     small = {"Stretch": "One stretch", "Read 20 minutes": "One page"}
+    why = {"Practice guitar": "To play at the summer party"}
     # What has been done so far today
     now_done = {
         ("Drink water", ada): 5,
@@ -77,6 +78,7 @@ def load_demo(
             time_of_day=part,
             cue=cues.get(name, ""),
             small_step=small.get(name, ""),
+            why=why.get(name, ""),
         )
         for person in [owner] if owner else [ada, bo, kit]:
             for offset in range(HISTORY_DAYS):

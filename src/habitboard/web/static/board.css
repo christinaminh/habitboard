@@ -86,6 +86,8 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 
 .is-finished .habit-text { opacity: .7; }
 .encouragement { display: block; font-size: .85rem; font-style: italic; }
+.board-name:has(.reason) { padding-block: .5rem; }
+.reason { display: block; margin-top: .15rem; font-size: .8rem; color: var(--muted); }
 .just-done { animation: just-done .6s ease-out both; }
 @keyframes just-done { 0% { transform: scale(.6); } 45% { transform: scale(1.2); } 100% { transform: none; } }
 
@@ -222,6 +224,7 @@ dialog .chips { justify-content: center; margin-top: 1rem; }
 @media (max-width: 420px) {
   h1 small { display: block; margin: .1rem 0 0; }
   .habit-main { gap: .55rem; padding: .7rem; }
+  .board-habit .reason { display: none; } /* It is on the person's page. */
   .minus { width: 3rem; }
 }
 

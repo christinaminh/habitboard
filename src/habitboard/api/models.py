@@ -19,6 +19,7 @@ from habitboard.core.habits import (
     Weekdays,
 )
 from habitboard.core.household import AvatarKind
+from habitboard.core.reasons import STUDIES, Topic
 from habitboard.core.screens import Screen
 from habitboard.core.streaks import Consistency, DayStatus, Streak, Unit
 from habitboard.core.timing import Suggestion
@@ -166,6 +167,19 @@ class DayOut(BaseModel):
     status: DayStatus
 
 
+class StudyOut(BaseModel):
+    """A study that shows why a habit is worth keeping."""
+
+    topic: Topic
+    source: str = Field(description="Where it was published, and when")
+    url: str
+
+    @classmethod
+    def of(cls, topic: Topic) -> "StudyOut | None":
+        study = STUDIES.get(topic)
+        return cls(topic=topic, source=study.source, url=study.url) if study else None
+
+
 class ProgressOut(BaseModel):
     """How one person is doing with a habit."""
 
@@ -179,6 +193,7 @@ class ProgressOut(BaseModel):
     encouragement: Encouragement | None = Field(
         description="A kind word to show, on at most one habit per person"
     )
+    was_missed: bool = Field(description="Still to be done today, and missed the last time")
     recent: list[DayOut] = Field(description="The last 7 days, ending today")
     completions: list[CompletionOut] = Field(description="Today's completions, oldest first")
 
@@ -193,6 +208,7 @@ class ProgressOut(BaseModel):
             streak=StreakOut.of(item.streak),
             consistency=ConsistencyOut.of(item.consistency),
             encouragement=item.encouragement,
+            was_missed=item.was_missed,
             recent=[DayOut(day=day, status=status) for day, status in item.recent],
             completions=[CompletionOut.of(c) for c in item.completions],
         )
@@ -208,6 +224,8 @@ class HabitOut(BaseModel):
     time_of_day: TimeOfDay
     cue: str = Field(description="What it follows, such as After breakfast")
     small_step: str = Field(description="The smallest version that still counts, such as One page")
+    why: str = Field(description="Why it matters, in the household's own words")
+    study: StudyOut | None = Field(description="To show after a miss")
     schedule: ScheduleModel
     goal: GoalModel
     people: list[ProgressOut] = Field(
@@ -224,6 +242,8 @@ class HabitOut(BaseModel):
             time_of_day=item.habit.time_of_day,
             cue=item.habit.cue,
             small_step=item.habit.small_step,
+            why=item.habit.why,
+            study=StudyOut.of(item.habit.study_topic),
             schedule=schedule_out(item.rule.schedule),
             goal=goal_out(item.rule.goal),
             people=[ProgressOut.of(p) for p in item.people],

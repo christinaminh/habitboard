@@ -78,6 +78,27 @@ def test_managing_habits(service: BoardService, url: str, open_screen: OpenScree
     expect(screen.get_by_text("Water")).to_have_count(1)
 
 
+def test_choosing_what_research_says(
+    service: BoardService, url: str, open_screen: OpenScreen
+) -> None:
+    service.store.save_password_hash(hash_password(PASSWORD))
+    page = open_screen(f"{url}/admin")
+    log_in(page)
+    page.get_by_role("button", name="Add a habit").tap()
+    expect(page.get_by_text("No study will be shown")).to_be_visible()
+
+    page.get_by_label("Name", exact=True).fill("Walk the dog")
+    page.get_by_label("Why does it matter to you?").fill("Fresh air together")
+    expect(page.get_by_role("link", name="Lancet Public Health")).to_be_visible()
+    page.get_by_label("What research says").select_option("Time outdoors")
+    expect(page.get_by_role("link", name="Scientific Reports")).to_be_visible()
+    page.get_by_role("button", name="Save").tap()
+
+    page.get_by_role("button", name="Walk the dog").first.tap()
+    expect(page.get_by_label("What research says")).to_have_value("nature")
+    expect(page.get_by_label("Why does it matter to you?")).to_have_value("Fresh air together")
+
+
 def test_managing_people_and_screens(
     service: BoardService, url: str, open_screen: OpenScreen
 ) -> None:
