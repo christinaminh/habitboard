@@ -17,13 +17,16 @@ from habitboard.core.habits import (
 )
 from habitboard.core.household import Person
 from habitboard.core.streaks import (
+    Consistency,
     DayStatus,
     Outcome,
     Streak,
     Unit,
+    consistency,
     day_status,
     days_done_this_week,
     habit_streak,
+    is_comeback,
     is_due_today,
     periods,
     person_streak,
@@ -58,10 +61,29 @@ class TestDaySchedules:
 
         assert habit_streak(h, done(0, 1, 2), day(3)) == Streak(3, 3, Unit.DAY)
         assert habit_streak(h, done(0, 1, 2, 3), day(3)) == Streak(4, 4, Unit.DAY)
-        assert habit_streak(h, done(0, 1, 2), day(4)) == Streak(0, 3, Unit.DAY)
+        assert habit_streak(h, done(0, 1, 2), day(5)) == Streak(0, 3, Unit.DAY)
 
-    def test_missed_day_ends_the_streak(self) -> None:
-        assert habit_streak(habit(Daily()), done(0, 1, 3), day(3)) == Streak(1, 2, Unit.DAY)
+    def test_one_missed_day_is_forgiven(self) -> None:
+        assert habit_streak(habit(Daily()), done(0, 1), day(3)) == Streak(2, 2, Unit.DAY)
+        assert habit_streak(habit(Daily()), done(0, 1, 3), day(3)) == Streak(3, 3, Unit.DAY)
+
+    def test_two_missed_days_in_a_row_end_the_streak(self) -> None:
+        assert habit_streak(habit(Daily()), done(0, 1, 4), day(4)) == Streak(1, 2, Unit.DAY)
+
+    def test_comeback_only_after_a_single_miss(self) -> None:
+        h = habit(Daily())
+
+        assert is_comeback(h, done(0, 1), day(3))
+        assert not is_comeback(h, done(0, 1, 3), day(3))
+        assert not is_comeback(h, done(0, 1), day(4))
+        assert not is_comeback(h, done(0, 1), day(2))
+
+    def test_consistency_counts_recent_days_that_were_due(self) -> None:
+        h = habit(Daily())
+
+        assert consistency(h, done(0, 1, 3), day(4)) == Consistency(3, 4, Unit.DAY)
+        assert consistency(h, done(*range(35)), day(40)) == Consistency(24, 29, Unit.DAY)
+        assert consistency(habit(TimesPerWeek(1)), done(0, 8), day(16)).due == 2
 
     def test_filling_in_a_missed_day_restores_the_streak(self) -> None:
         assert habit_streak(habit(Daily()), done(0, 1, 2, 3), day(3)).current == 4
@@ -217,13 +239,14 @@ class TestPeople:
         full = [(stretch, done(0, 1, 2)), (read, done(0, 2))]
         assert person_streak(full, day(3)) == Streak(3, 3, Unit.DAY)
         gap = [(stretch, done(0, 1, 2)), (read, done(0))]
-        assert person_streak(gap, day(3)) == Streak(0, 2, Unit.DAY)
+        assert person_streak(gap, day(3)) == Streak(2, 2, Unit.DAY)
+        assert person_streak(gap, day(4)) == Streak(0, 2, Unit.DAY)
 
     def test_missed_week_counts_on_its_last_day(self) -> None:
         habits = [(habit(Daily()), done(*range(9))), (habit(TimesPerWeek(2)), done(0))]
 
         assert person_streak(habits, day(5)).current == 6
-        assert person_streak(habits, day(8)) == Streak(2, 6, Unit.DAY)
+        assert person_streak(habits, day(8)) == Streak(8, 8, Unit.DAY)
 
     def test_nobody_has_habits(self) -> None:
         assert person_streak([], day(0)) == Streak(0, 0, Unit.DAY)

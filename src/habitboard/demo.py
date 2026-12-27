@@ -12,6 +12,7 @@ from habitboard.core.habits import (
     Goal,
     Rule,
     Schedule,
+    TimeOfDay,
     TimesPerWeek,
     Weekdays,
 )
@@ -35,20 +36,24 @@ def load_demo(
     bo = store.add_person("Bo", "#b4451f", Avatar(), 2).id
     kit = store.add_person("Kit", "#6d3fb0", Avatar(AvatarKind.EMOJI, "🐙"), 3).id
 
-    # Name, icon, owner (None is shared), schedule, goal, chance of doing it on a day
-    weekly = household.week_start
-    habits: list[tuple[str, str, int | None, Schedule, Goal, float]] = [
-        ("Drink water", "💧", None, Daily(), Count(8, "glasses"), 0.9),
-        ("Stretch", "🧘", None, Daily(), Checkbox(), 0.95),
-        ("Read 20 minutes", "📖", None, Daily(), Checkbox(), 0.85),
-        ("Exercise", "🏃", None, TimesPerWeek(3, weekly), Checkbox(), 0.55),
-        ("Practice Spanish", "💬", ada, Daily(), Checkbox(), 0.9),
-        ("Journal", "📓", ada, TimesPerWeek(4, weekly), Checkbox(), 0.65),
-        ("Take vitamins", "💊", bo, Daily(), Checkbox(), 0.95),
-        ("Practice guitar", "🎸", bo, TimesPerWeek(4, weekly), Checkbox(), 0.6),
-        ("Homework", "✏️", kit, Weekdays(frozenset(range(5))), Checkbox(), 0.9),
-        ("Lights out by 9", "🌙", kit, Daily(), Checkbox(), 0.8),
+    # Name, icon, owner (None is shared), schedule, goal, chance of doing it on a day, when it is
+    # planned, and the hour it is really done. Vitamins do not match, which leads to a suggestion.
+    weekday = Weekdays(frozenset(range(5)))
+    three_times = TimesPerWeek(3, household.week_start)
+    four_times = TimesPerWeek(4, household.week_start)
+    habits: list[tuple[str, str, int | None, Schedule, Goal, float, TimeOfDay, int]] = [
+        ("Stretch", "🧘", None, Daily(), Checkbox(), 0.95, TimeOfDay.MORNING, 7),
+        ("Take vitamins", "💊", bo, Daily(), Checkbox(), 0.95, TimeOfDay.MORNING, 21),
+        ("Practice Spanish", "💬", ada, Daily(), Checkbox(), 0.9, TimeOfDay.AFTERNOON, 13),
+        ("Homework", "✏️", kit, weekday, Checkbox(), 0.9, TimeOfDay.AFTERNOON, 16),
+        ("Exercise", "🏃", None, three_times, Checkbox(), 0.55, TimeOfDay.EVENING, 17),
+        ("Practice guitar", "🎸", bo, four_times, Checkbox(), 0.6, TimeOfDay.EVENING, 18),
+        ("Read 20 minutes", "📖", None, Daily(), Checkbox(), 0.85, TimeOfDay.EVENING, 20),
+        ("Lights out by 9", "🌙", kit, Daily(), Checkbox(), 0.8, TimeOfDay.EVENING, 20),
+        ("Journal", "📓", ada, four_times, Checkbox(), 0.65, TimeOfDay.NIGHT, 21),
+        ("Drink water", "💧", None, Daily(), Count(8, "glasses"), 0.9, TimeOfDay.ANY, 9),
     ]
+    cues = {"Stretch": "After waking up", "Read 20 minutes": "After dinner"}
     # What has been done so far today
     now_done = {
         ("Drink water", ada): 5,
@@ -61,9 +66,15 @@ def load_demo(
     }
     rng = random.Random(7)
     taps: list[Completion] = []
-    for order, (name, icon, owner, schedule, goal, chance) in enumerate(habits):
+    for order, (name, icon, owner, schedule, goal, chance, part, hour) in enumerate(habits):
         habit = store.add_habit(
-            name, owner, Rule(start, schedule, goal), icon=icon, sort_order=order
+            name,
+            owner,
+            Rule(start, schedule, goal),
+            icon=icon,
+            sort_order=order,
+            time_of_day=part,
+            cue=cues.get(name, ""),
         )
         for person in [owner] if owner else [ada, bo, kit]:
             for offset in range(HISTORY_DAYS):
@@ -72,7 +83,8 @@ def load_demo(
                     continue
                 amount = goal.target if rng.random() < chance else goal.target // 2
                 if amount:
-                    at = datetime.combine(day, time(18), household.time_zone)
+                    minute = rng.randrange(50)
+                    at = datetime.combine(day, time(hour, minute), household.time_zone)
                     key = f"demo-{habit.id}-{person}-{day}"
                     taps.append(Completion(key, habit.id, person, day, at, amount))
             for n in range(now_done.get((name, person), 0)):

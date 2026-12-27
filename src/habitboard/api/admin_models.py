@@ -15,6 +15,7 @@ from habitboard.core.habits import (
     Goal,
     Habit,
     Schedule,
+    TimeOfDay,
     TimesPerWeek,
     Weekdays,
 )
@@ -100,6 +101,8 @@ class SetupIn(In):
 class HabitEdit(In):
     name: Name
     icon: str = Field(default="", max_length=16)
+    time_of_day: TimeOfDay = TimeOfDay.ANY
+    cue: str = Field(default="", max_length=40, description="What it follows, in a few words")
     schedule: ScheduleModel
     goal: GoalModel
 
@@ -129,6 +132,8 @@ class AdminHabitOut(BaseModel):
     name: str
     icon: str
     owner_id: int | None
+    time_of_day: TimeOfDay
+    cue: str
     schedule: ScheduleModel
     goal: GoalModel
     started_on: date
@@ -142,6 +147,8 @@ class AdminHabitOut(BaseModel):
             name=item.name,
             icon=item.icon,
             owner_id=item.owner_id,
+            time_of_day=item.time_of_day,
+            cue=item.cue,
             schedule=schedule_out(latest.schedule),
             goal=goal_out(latest.goal),
             started_on=item.started_on,

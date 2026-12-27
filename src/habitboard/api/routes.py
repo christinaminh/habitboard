@@ -85,6 +85,20 @@ def api_router(service: BoardService, live: LiveBoard, auth: Auth) -> APIRouter:
         response.headers[REVISION_HEADER] = str(service.revision)
         return CompletionOut.of(cancelled)
 
+    @router.post(
+        "/suggestions/{key}/accept", tags=["suggestions"], status_code=204, responses=ERRORS
+    )
+    def accept_suggestion(key: str) -> None:
+        """Move a habit to where it is usually done. This only changes the order of the board."""
+        service.accept_suggestion(key)
+
+    @router.post(
+        "/suggestions/{key}/dismiss", tags=["suggestions"], status_code=204, responses=ERRORS
+    )
+    def dismiss_suggestion(key: str) -> None:
+        """Hide a suggestion for 90 days."""
+        service.dismiss_suggestion(key)
+
     return router
 
 

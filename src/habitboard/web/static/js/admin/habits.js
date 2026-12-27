@@ -2,6 +2,7 @@
 import * as api from '../api.js';
 import {h} from '../dom.js';
 import {formatDay, t} from '../i18n.js';
+import {suggestionText} from '../views.js';
 import {choice, field, form, group, Problem, sortable, submit, weekdays} from './forms.js';
 
 const ICONS = [
@@ -9,6 +10,8 @@ const ICONS = [
   '💊', '🦷', '🍎', '🥗', '🥦', '☕', '🚭', '📵', '✍️', '📓', '💬', '🎓',
   '🎸', '🎹', '🎨', '🧠', '🙏', '❤️', '🌿', '☀️', '💰', '✏️', '🐕', '⭐',
 ];
+
+const TIMES = ['morning', 'afternoon', 'evening', 'night', 'any'];
 
 export async function render(app, argument, board) {
   const habits = await api.habits();
@@ -40,12 +43,12 @@ function list(app, habits, board) {
   };
   return [
     h('h1', {}, t('page_habits')),
+    ...board.suggestions.map(item => suggestion(app, item, habits)),
     active.length ? null : h('p', {class: 'empty'}, t('no_habits_yet')),
     h('div', {class: 'actions'}, h('button', {
       class: 'primary', onclick: () => app.go('habits/new'),
     }, t('add_habit'))),
-    ...section(t('shared'), active.filter(habit => habit.owner_id === null)),
-    ...board.people.flatMap(p => section(p.name, active.filter(habit => habit.owner_id === p.id))),
+    ...TIMES.flatMap(part => section(t(`time_${part}`), active.filter(habit => habit.time_of_day === part))),
     ...archived.length ? [
       h('h2', {}, t('archived')),
       h('ul', {class: 'list'}, ...archived.map(habit => h('li', {class: 'item'},
@@ -62,6 +65,17 @@ function list(app, habits, board) {
   ];
 }
 
+function suggestion(app, item, habits) {
+  const answer = async accepted => {
+    await api.answerSuggestion(item.id, accepted).catch(() => app.notify(t('error_save')));
+    app.go('habits');
+  };
+  return h('div', {class: 'empty'}, h('p', {}, suggestionText(item, habits)),
+    h('div', {class: 'actions'},
+      h('button', {class: 'secondary', onclick: () => answer(false)}, t('suggest_no')),
+      h('button', {class: 'primary', onclick: () => answer(true)}, t('suggest_yes'))));
+}
+
 function summary(habit, board) {
   const {schedule, goal} = habit;
   const when = {
@@ -70,13 +84,15 @@ function summary(habit, board) {
       .filter(([day]) => schedule.days.includes(day)).map(([, name]) => name).join(', '),
     times_per_week: () => t('target_week', {count: schedule.times}),
   }[schedule.kind]();
+  const who = habit.owner_id === null ? t('everyone')
+    : board.people.find(p => p.id === habit.owner_id)?.name;
   const target = goal.kind === 'count' ? t('target_count', goal) : '';
   const ended = habit.archived_on
     && t('archived_on', {day: formatDay(habit.archived_on, {dateStyle: 'medium'})});
   return [
     h('span', {class: 'item-icon', 'aria-hidden': 'true'}, habit.icon || '•'),
     h('span', {}, h('strong', {}, habit.name),
-      h('small', {}, ended || [when, target].filter(Boolean).join(' · '))),
+      h('small', {}, ended || [who, habit.cue, when, target].filter(Boolean).join(' · '))),
   ];
 }
 
@@ -84,6 +100,7 @@ function editor(app, habit, board) {
   const schedule = habit?.schedule ?? {kind: 'daily'};
   const goal = habit?.goal ?? {kind: 'checkbox'};
   let owner = habit?.owner_id ?? null;
+  let time = habit?.time_of_day ?? 'any';
   let kind = schedule.kind;
   const days = new Set(schedule.days ?? [0, 1, 2, 3, 4]);
   let times = schedule.times ?? 3;
@@ -91,6 +108,9 @@ function editor(app, habit, board) {
   const name = h('input', {
     value: habit?.name ?? '', maxlength: 40, required: true, autocomplete: 'off',
     placeholder: t('habit_example'),
+  });
+  const cue = h('input', {
+    value: habit?.cue ?? '', maxlength: 40, autocomplete: 'off', placeholder: t('cue_example'),
   });
   const icon = h('input', {
     value: habit?.icon ?? '', maxlength: 16, autocomplete: 'off', 'aria-label': t('icon'),
@@ -142,6 +162,8 @@ function editor(app, habit, board) {
   const values = () => ({
     name: name.value,
     icon: icon.value.trim(),
+    time_of_day: time,
+    cue: cue.value,
     schedule: {kind, ...kind === 'weekdays' && {days: [...days].sort()}, ...kind === 'times_per_week' && {times}},
     goal: counts.checked
       ? {kind: 'count', target: Number(target.value), unit: unit.value.trim()} : {kind: 'checkbox'},
@@ -150,6 +172,7 @@ function editor(app, habit, board) {
 
   return [
     h('h1', {}, habit ? t('edit_habit') : t('add_habit')),
+    habit ? null : h('p', {class: 'muted'}, t('choose_own')),
     form(async () => {
       if (kind === 'weekdays' && !days.size) throw new Problem(t('need_day'));
       if (habit) await api.updateHabit(habit.id, values());
@@ -164,6 +187,9 @@ function editor(app, habit, board) {
     group(t('how_often'), choice([
       ['daily', t('every_day')], ['weekdays', t('certain_days')], ['times_per_week', t('times_a_week')],
     ], kind, value => { kind = value; showSchedule(); }), dayPicker, timesPicker),
+    group(t('when'), choice(TIMES.map(part => [part, t(`time_${part}`)]), time,
+      value => { time = value; }), h('small', {}, t('when_hint'))),
+    field(t('cue'), cue, t('cue_hint')),
     h('label', {class: 'check-field'}, counts, t('counts')),
     countFields,
     group(t('icon'), h('div', {class: 'icons'}, ...icons), field(t('other_icon'), icon)),

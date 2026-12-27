@@ -3,7 +3,7 @@
 import time
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from threading import Lock
 
@@ -12,15 +12,22 @@ from habitboard.core.habits import Completion, Habit, Rule
 from habitboard.core.household import Household, Person
 from habitboard.core.screens import Screen
 from habitboard.core.streaks import (
+    Consistency,
     DayStatus,
     Streak,
+    consistency,
     day_status,
     days_done_this_week,
     habit_streak,
+    is_comeback,
     is_due_today,
     person_streak,
 )
-from habitboard.storage.store import NotAllowedError, Store
+from habitboard.core.timing import WINDOW, Suggestion, suggest
+from habitboard.storage.store import NotAllowedError, NotFoundError, Store
+
+DISMISSED_FOR = timedelta(days=90)
+"""How long to wait before making a dismissed suggestion again."""
 
 
 class SetupRequiredError(Exception):
@@ -45,6 +52,9 @@ class Progress:
     due_today: bool
     done_this_week: int
     streak: Streak
+    consistency: Consistency
+    is_comeback: bool
+    """Whether today is the chance to pick it up again after one miss."""
     recent: list[tuple[date, DayStatus]]
     """The last 7 days, ending today."""
     completions: list[Completion]
@@ -69,6 +79,7 @@ class Board:
     people: list[PersonToday]
     habits: list[HabitToday]
     screens: list[Screen]
+    suggestions: list[Suggestion]
 
 
 class BoardService:
@@ -150,7 +161,41 @@ class BoardService:
             summaries,
             shown,
             self.store.screens(),
+            self._suggestions([item.habit for item in shown], household, today),
         )
+
+    def _suggestions(
+        self, habits: list[Habit], household: Household, today: date
+    ) -> list[Suggestion]:
+        dismissed = self.store.dismissed_suggestions(today - DISMISSED_FOR)
+        completions = self.store.completions(first=today - WINDOW, last=today)
+        found = suggest(habits, completions, household.clock, today)
+        return [item for item in found if item.key not in dismissed]
+
+    def accept_suggestion(self, key: str) -> None:
+        """Move a habit as suggested."""
+        item = self._suggestion(key)
+        habits = self.store.habits()
+        habit = next(h for h in habits if h.id == item.habit_id)
+        others = [h for h in habits if h.id != habit.id]
+        if item.before_id is None:
+            self.store.update_habit(replace(habit, time_of_day=item.time_of_day))
+            others.append(habit)  # Last at its new time of day
+        else:
+            place = next(n for n, other in enumerate(others) if other.id == item.before_id)
+            others.insert(place, habit)
+        self.store.order_habits([h.id for h in others])
+        self.changed()
+
+    def dismiss_suggestion(self, key: str) -> None:
+        self.store.dismiss_suggestion(self._suggestion(key).key, self.today())
+        self.changed()
+
+    def _suggestion(self, key: str) -> Suggestion:
+        for item in self.board().suggestions:
+            if item.key == key:
+                return item
+        raise NotFoundError(f"suggestion {key}")
 
     def complete(
         self,
@@ -214,6 +259,8 @@ def _progress(
         is_due_today(habit, totals, today),
         days_done_this_week(habit, totals, today),
         habit_streak(habit, totals, today),
+        consistency(habit, totals, today),
+        is_comeback(habit, totals, today),
         [(day, day_status(habit, day, totals, today)) for day in days],
         taps,
     )

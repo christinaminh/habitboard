@@ -57,6 +57,9 @@ export const undo = id => requestWithRetry(`/completions/${encodeURIComponent(id
   method: 'DELETE',
 });
 
+export const answerSuggestion = (id, accepted) => request(
+  `/suggestions/${encodeURIComponent(id)}/${accepted ? 'accept' : 'dismiss'}`, {method: 'POST'});
+
 const result = async promise => (await promise).body;
 
 export const session = () => result(request('/session'));

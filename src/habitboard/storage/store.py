@@ -9,7 +9,16 @@ from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from habitboard.core.days import ONE_DAY
-from habitboard.core.habits import Checkbox, Completion, Goal, Habit, Paused, Rule, Schedule
+from habitboard.core.habits import (
+    Checkbox,
+    Completion,
+    Goal,
+    Habit,
+    Paused,
+    Rule,
+    Schedule,
+    TimeOfDay,
+)
 from habitboard.core.household import Avatar, AvatarKind, Household, Person
 from habitboard.core.screens import Screen, make_slug
 from habitboard.storage.codec import (
@@ -169,15 +178,17 @@ class Store:
     # Habits
 
     def habits(self, *, include_archived: bool = False) -> list[Habit]:
+        """Return habits in the order they are done during a day."""
         with self._db.read() as db:
             rows = db.execute(
-                "SELECT * FROM habits WHERE ? OR archived_on IS NULL ORDER BY sort_order, id",
+                "SELECT * FROM habits WHERE ? OR archived_on IS NULL",
                 (include_archived,),
             ).fetchall()
             rules: dict[int, list[Rule]] = {}
             for row in db.execute("SELECT * FROM habit_rules ORDER BY habit_id, effective_from"):
                 rules.setdefault(row["habit_id"], []).append(_rule(row))
-        return [_habit(row, rules[row["id"]]) for row in rows]
+        habits = [_habit(row, rules[row["id"]]) for row in rows]
+        return sorted(habits, key=lambda habit: habit.day_order)
 
     def habit(self, habit_id: int) -> Habit:
         with self._db.read() as db:
@@ -191,33 +202,40 @@ class Store:
         *,
         icon: str = "",
         sort_order: int = 0,
+        time_of_day: TimeOfDay = TimeOfDay.ANY,
+        cue: str = "",
     ) -> Habit:
         with self._db.write() as db:
             if owner_id is not None:
                 _load_person(db, owner_id)
             cursor = db.execute(
-                "INSERT INTO habits (owner_id, name, icon, sort_order) VALUES (?, ?, ?, ?)",
-                (owner_id, name, icon, sort_order),
+                "INSERT INTO habits (owner_id, name, icon, sort_order, time_of_day, cue) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (owner_id, name, icon, sort_order, time_of_day, cue),
             )
             habit_id = _new_id(cursor)
             _save_rule(db, habit_id, rule)
-        return Habit(habit_id, name, owner_id, (rule,), icon, sort_order)
+        return Habit(
+            habit_id, name, owner_id, (rule,), icon, sort_order, time_of_day=time_of_day, cue=cue
+        )
 
     def update_habit(self, habit: Habit) -> None:
-        """Save the habit's name, icon, order and archive date.
+        """Save the habit's name, icon, place in the day and archive date.
 
         The owner is fixed, because past completions belong to them. Use `change_rule` for the
         schedule and goal.
         """
         with self._db.write() as db:
             cursor = db.execute(
-                "UPDATE habits SET name = ?, icon = ?, sort_order = ?, archived_on = ? "
-                "WHERE id = ?",
+                "UPDATE habits SET name = ?, icon = ?, sort_order = ?, archived_on = ?, "
+                "time_of_day = ?, cue = ? WHERE id = ?",
                 (
                     habit.name,
                     habit.icon,
                     habit.sort_order,
                     habit.archived_on.isoformat() if habit.archived_on else None,
+                    habit.time_of_day,
+                    habit.cue,
                     habit.id,
                 ),
             )
@@ -254,6 +272,24 @@ class Store:
             db.executemany(
                 f"UPDATE {table} SET sort_order = ? WHERE id = ?",
                 [(order, item) for order, item in enumerate(ids)],
+            )
+
+    # Suggestions
+
+    def dismissed_suggestions(self, since: date) -> set[str]:
+        with self._db.read() as db:
+            rows = db.execute(
+                "SELECT suggestion FROM dismissed_suggestions WHERE dismissed_on > ?",
+                (since.isoformat(),),
+            ).fetchall()
+        return {row["suggestion"] for row in rows}
+
+    def dismiss_suggestion(self, suggestion: str, day: date) -> None:
+        with self._db.write() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO dismissed_suggestions (suggestion, dismissed_on) "
+                "VALUES (?, ?)",
+                (suggestion, day.isoformat()),
             )
 
     # Completions
@@ -472,6 +508,8 @@ def _habit(row: sqlite3.Row, rules: list[Rule]) -> Habit:
         row["icon"],
         row["sort_order"],
         date.fromisoformat(row["archived_on"]) if row["archived_on"] else None,
+        TimeOfDay(row["time_of_day"]),
+        row["cue"],
     )
 
 

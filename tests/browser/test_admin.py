@@ -60,12 +60,15 @@ def test_managing_habits(service: BoardService, url: str, open_screen: OpenScree
     page.get_by_role("button", name="Certain days").tap()
     for day in ("Sat", "Sun"):
         page.get_by_role("button", name=day).tap()
+    page.get_by_role("button", name="Evening").tap()
+    page.get_by_label("Right after what?").fill("After dinner")
     page.get_by_role("button", name="Save").tap()
-    expect(page.locator(".item", has_text="Read a book")).to_contain_text("Sun, Mon")
+    expect(page.locator(".item", has_text="Read a book")).to_contain_text("Mon, Tue, Wed, Thu, Fri")
+    expect(page.get_by_role("heading", name="Evening")).to_be_visible()
 
     page.get_by_role("button", name="Move Water up").tap()
     expect(page.locator(".item strong").nth(1)).to_have_text("Water")
-    expect(screen.locator(".board-habit strong").first).not_to_have_text("Stretch")
+    expect(screen.locator(".board-habit strong").last).to_have_text("Stretch")
 
     page.locator(".item-main", has_text="Water").tap()
     page.get_by_role("button", name="Archive habit").tap()

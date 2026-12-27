@@ -188,3 +188,41 @@ def test_admin_can_fill_in_older_days(admin: TestClient, clock: Clock) -> None:
     assert admin.post("/api/v1/completions", json=tap).status_code == 409
     admin.headers["Habitboard-CSRF"] = session["csrf_token"]
     assert admin.post("/api/v1/completions", json=tap).status_code == 200
+
+
+def test_board_follows_the_order_of_the_day(admin: TestClient) -> None:
+    for name, part in (("Read", "evening"), ("Walk", "any"), ("Stretch", "morning")):
+        add_habit(admin, name=name, time_of_day=part, cue=f"Before {name}")
+
+    habits = board(admin)["habits"]
+    assert [h["name"] for h in habits] == ["Stretch", "Read", "Walk"]
+    assert habits[0]["cue"] == "Before Stretch"
+
+
+def test_suggestions_follow_when_a_habit_is_done(admin: TestClient, clock: Clock) -> None:
+    vitamins = add_habit(admin, name="Vitamins", owner_id=1, time_of_day="morning")["id"]
+    add_habit(admin, name="Read", time_of_day="night")
+    clock.now = clock.now.replace(hour=21)  # 10pm in London
+    for n in range(6):
+        body = {"id": f"tap-0000000{n}", "habit_id": vitamins, "person_id": 1}
+        assert admin.post("/api/v1/completions", json=body).status_code == 200
+        clock.now += timedelta(days=1)
+
+    [found] = board(admin)["suggestions"]
+    assert (found["habit_id"], found["time_of_day"], found["days"]) == (vitamins, "night", 6)
+
+    # Like marking a habit, this needs no password.
+    admin.cookies.clear()
+    assert admin.post(f"/api/v1/suggestions/{found['id']}/accept").status_code == 204
+    assert [h["name"] for h in board(admin)["habits"]] == ["Read", "Vitamins"]
+    assert board(admin)["suggestions"] == []
+    assert admin.post(f"/api/v1/suggestions/{found['id']}/accept").status_code == 404
+
+
+def test_dismissed_suggestions_stay_away(client: TestClient, clock: Clock) -> None:
+    client.post("/api/v1/setup", json={**SETUP, "people": []})
+    [found] = board(client)["suggestions"]
+
+    assert client.post(f"/api/v1/suggestions/{found['id']}/dismiss").status_code == 204
+
+    assert board(client)["suggestions"] == []

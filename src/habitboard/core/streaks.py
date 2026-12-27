@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from enum import StrEnum
 from itertools import pairwise, takewhile
 from typing import NamedTuple
@@ -48,6 +48,18 @@ class Streak:
     current: int
     longest: int
     unit: Unit
+
+
+@dataclass(frozen=True)
+class Consistency:
+    """How many of the recent days, or weeks, a habit was due were done."""
+
+    done: int
+    due: int
+    unit: Unit
+
+
+CONSISTENCY_WINDOWS = {Unit.DAY: timedelta(days=30), Unit.WEEK: timedelta(weeks=8)}
 
 
 def periods(habit: Habit, totals: Totals, today: date) -> list[Period]:
@@ -124,8 +136,29 @@ def habit_streak(habit: Habit, totals: Totals, today: date) -> Streak:
     history = periods(habit, totals, today)
     unit = history[-1].unit if history else Unit.DAY
     recent = list(takewhile(lambda p: p.unit is unit, reversed(history)))
-    current, longest = _runs([p.outcome for p in reversed(recent)])
+    current, longest = _runs([p.outcome for p in reversed(recent)], unit)
     return Streak(current, longest, unit)
+
+
+def consistency(habit: Habit, totals: Totals, today: date) -> Consistency:
+    """Return how often the habit was done lately, which one bad day barely changes."""
+    history = periods(habit, totals, today)
+    unit = history[-1].unit if history else Unit.DAY
+    since = today - CONSISTENCY_WINDOWS[unit]
+    judged = [
+        p.outcome
+        for p in history
+        if p.unit is unit and p.end > since and p.outcome in (Outcome.MET, Outcome.MISSED)
+    ]
+    return Consistency(judged.count(Outcome.MET), len(judged), unit)
+
+
+def is_comeback(habit: Habit, totals: Totals, today: date) -> bool:
+    """Whether today is the chance to pick a day-based habit up again after a single miss."""
+    last = periods(habit, totals, today)[-3:]
+    return [p.outcome for p in last] == [Outcome.MET, Outcome.MISSED, Outcome.PENDING] and all(
+        p.unit is Unit.DAY for p in last
+    )
 
 
 def person_streak(habits: Iterable[tuple[Habit, Totals]], today: date) -> Streak:
@@ -138,7 +171,7 @@ def person_streak(habits: Iterable[tuple[Habit, Totals]], today: date) -> Streak
         for period in periods(habit, totals, today):
             if period.end <= today:
                 by_day.setdefault(period.end, []).append(period.outcome)
-    current, longest = _runs([_combine(by_day[day]) for day in sorted(by_day)])
+    current, longest = _runs([_combine(by_day[day]) for day in sorted(by_day)], Unit.DAY)
     return Streak(current, longest, Unit.DAY)
 
 
@@ -228,13 +261,21 @@ def _combine(outcomes: Sequence[Outcome]) -> Outcome:
     return Outcome.NEUTRAL
 
 
-def _runs(outcomes: Iterable[Outcome]) -> tuple[int, int]:
-    """Return the current and longest runs of MET, broken only by MISSED."""
-    current = longest = 0
+def _runs(outcomes: Iterable[Outcome], unit: Unit) -> tuple[int, int]:
+    """Return the current and longest runs of MET.
+
+    One missed day in a row is forgiven, because it does little harm to a habit. A missed week is
+    not.
+    """
+    allowed = 1 if unit is Unit.DAY else 0
+    current = longest = misses = 0
     for outcome in outcomes:
         if outcome is Outcome.MET:
             current += 1
+            misses = 0
             longest = max(longest, current)
         elif outcome is Outcome.MISSED:
-            current = 0
+            misses += 1
+            if misses > allowed:
+                current = 0
     return current, longest

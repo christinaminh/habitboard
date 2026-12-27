@@ -72,7 +72,7 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
   background: var(--bg);
 }
 .board-habit { min-height: 3.9rem; margin-bottom: .4rem; border-radius: 1rem; background: var(--card); }
-.board h3 { margin: .5rem 0 .3rem; }
+.board h3 { margin: .35rem 0 .2rem; font-size: .95rem; }
 .person-head { display: grid; justify-items: center; gap: .1rem; min-width: 0; padding: 0; }
 .ring-box { position: relative; width: min(2.9rem, 92%); aspect-ratio: 1; }
 .ring-box .avatar {
@@ -83,6 +83,16 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 .cell.is-done .mark { border-radius: 50%; background: var(--person); color: var(--on-person); }
 .cell.is-done .ring circle { stroke: transparent; }
 .is-met .check { color: light-dark(var(--person), color-mix(in srgb, var(--person) 60%, white)); }
+
+.is-finished .habit-text { opacity: .7; }
+.just-done { animation: just-done .6s ease-out both; }
+@keyframes just-done { 0% { transform: scale(.6); } 45% { transform: scale(1.2); } 100% { transform: none; } }
+
+.suggestion {
+  max-width: 52rem; margin: 1rem auto; padding: .9rem 1rem; border-radius: 1rem;
+  border: .1rem dashed var(--line);
+}
+.suggestion p { margin: 0 0 .7rem; }
 
 /* One person */
 .person-summary {

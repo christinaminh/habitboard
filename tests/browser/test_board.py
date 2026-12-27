@@ -1,9 +1,11 @@
 import re
 from collections.abc import Iterator
+from datetime import UTC, datetime, time, timedelta
 
 import pytest
 from playwright.sync_api import Locator, Page, expect
 
+from habitboard.core.habits import Checkbox, Completion, Daily, Rule, TimeOfDay
 from habitboard.service import BoardService
 from tests.browser.conftest import OpenScreen
 from tests.server import running
@@ -143,3 +145,26 @@ def test_recovers_after_the_server_restarts(
     with running(service, port):
         expect(card(page, "Stretch")).to_have_class(DONE, timeout=8000)
         expect(page.get_by_text("Not connected")).to_be_hidden()
+
+
+def test_accepting_a_suggestion_moves_the_habit_on_every_screen(
+    service: BoardService, open_screen: OpenScreen
+) -> None:
+    today = service.today()
+    rule = Rule(today - timedelta(days=9), Daily(), Checkbox())
+    vitamins = service.store.add_habit("Vitamins", 1, rule, time_of_day=TimeOfDay.MORNING)
+    days = [today - timedelta(days=n) for n in range(1, 8)]
+    service.store.record_all(
+        Completion(f"vitamins-{day}", vitamins.id, 1, day, datetime.combine(day, time(22), UTC))
+        for day in days
+    )
+    with running(service) as url:
+        one, two = (open_screen(f"{url}/screen/living-room") for _ in range(2))
+        expect(two.get_by_role("heading", name="Morning")).to_be_visible()
+
+        one.get_by_role("button", name="Yes, move it").tap()
+
+        for page in (one, two):
+            expect(page.get_by_role("heading", name="Night")).to_be_visible()
+            expect(page.get_by_role("heading", name="Morning")).to_have_count(0)
+            expect(page.locator(".suggestion")).to_have_count(0)

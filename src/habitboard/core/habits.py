@@ -4,8 +4,23 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
+from enum import StrEnum
 
 from habitboard.core.household import Person
+
+
+class TimeOfDay(StrEnum):
+    """When a habit is meant to be done. Listed in the order of the day."""
+
+    MORNING = "morning"
+    AFTERNOON = "afternoon"
+    EVENING = "evening"
+    NIGHT = "night"
+    ANY = "any"
+
+    @property
+    def position(self) -> int:
+        return list(TimeOfDay).index(self)
 
 
 @dataclass(frozen=True)
@@ -101,6 +116,9 @@ class Habit:
     icon: str = ""
     sort_order: int = 0
     archived_on: date | None = None
+    time_of_day: TimeOfDay = TimeOfDay.ANY
+    cue: str = ""
+    """What it follows, in the person's own words, such as "After breakfast"."""
 
     def __post_init__(self) -> None:
         starts = [rule.effective_from for rule in self.rules]
@@ -108,6 +126,11 @@ class Habit:
             raise ValueError("a habit needs at least one rule")
         if starts != sorted(set(starts)):
             raise ValueError("rules must be in date order, with one per day")
+
+    @property
+    def day_order(self) -> tuple[int, int, int]:
+        """Sorts habits in the order they are done during a day."""
+        return self.time_of_day.position, self.sort_order, self.id
 
     @property
     def is_shared(self) -> bool:

@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from habitboard.auth import hash_password
-from habitboard.core.habits import Goal, Habit, Rule, Schedule, TimesPerWeek
+from habitboard.core.habits import Goal, Habit, Rule, Schedule, TimeOfDay, TimesPerWeek
 from habitboard.core.household import Household, Person
 from habitboard.demo import load_demo
 from habitboard.service import BoardService
@@ -41,16 +41,37 @@ class AdminService:
         return self._store.habits(include_archived=True)
 
     def add_habit(
-        self, name: str, icon: str, owner_id: int | None, schedule: Schedule, goal: Goal
+        self,
+        name: str,
+        icon: str,
+        owner_id: int | None,
+        schedule: Schedule,
+        goal: Goal,
+        time_of_day: TimeOfDay = TimeOfDay.ANY,
+        cue: str = "",
     ) -> Habit:
-        order = max((habit.sort_order for habit in self.habits()), default=-1) + 1
         rule = Rule(self._board.today(), self._in_household_weeks(schedule), goal)
-        habit = self._store.add_habit(name, owner_id, rule, icon=icon, sort_order=order)
+        habit = self._store.add_habit(
+            name,
+            owner_id,
+            rule,
+            icon=icon,
+            sort_order=self._last_place(),
+            time_of_day=time_of_day,
+            cue=cue,
+        )
         self._board.changed()
         return habit
 
     def update_habit(
-        self, habit_id: int, name: str, icon: str, schedule: Schedule, goal: Goal
+        self,
+        habit_id: int,
+        name: str,
+        icon: str,
+        schedule: Schedule,
+        goal: Goal,
+        time_of_day: TimeOfDay = TimeOfDay.ANY,
+        cue: str = "",
     ) -> Habit:
         """Change a habit. A new schedule or goal applies from today."""
         habit = self._store.habit(habit_id)
@@ -62,7 +83,9 @@ class AdminService:
             schedule = self._in_household_weeks(schedule)
         if (schedule, goal) != (latest.schedule, latest.goal):
             habit = self._store.change_rule(habit_id, self._board.today(), schedule, goal)
-        habit = replace(habit, name=name, icon=icon)
+        if time_of_day is not habit.time_of_day:
+            habit = replace(habit, time_of_day=time_of_day, sort_order=self._last_place())
+        habit = replace(habit, name=name, icon=icon, cue=cue)
         self._store.update_habit(habit)
         self._board.changed()
         return habit
@@ -84,6 +107,9 @@ class AdminService:
     def order_habits(self, habit_ids: Sequence[int]) -> None:
         self._store.order_habits(habit_ids)
         self._board.changed()
+
+    def _last_place(self) -> int:
+        return max((habit.sort_order for habit in self.habits()), default=-1) + 1
 
     def _in_household_weeks(self, schedule: Schedule) -> Schedule:
         if isinstance(schedule, TimesPerWeek):

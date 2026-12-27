@@ -31,26 +31,48 @@ export function tabs(board, selected, actions) {
   ];
 }
 
-/** Everyone's tasks: a row for each habit and a column for each person. */
+/** Everyone's tasks in the order of the day: a row for each habit, a column for each person. */
 export function overview(board, screen, actions) {
   const rows = board.habits.filter(habit => habit.people.some(isOpen));
-  const shared = rows.filter(habit => habit.owner_id === null);
-  const personal = rows.filter(habit => habit.owner_id !== null);
-  const both = shared.length > 0 && personal.length > 0;
   return [
     h('div', {class: 'board', style: {'--people': board.people.length}},
       h('div', {class: 'board-row board-head'}, h('span', {class: 'board-name'}),
         h('div', {class: 'cells'}, ...board.people.map(p => personHead(p, actions)))),
-      both ? h('h3', {}, t('shared')) : null,
-      ...shared.map(habit => boardRow(habit, board.people, actions)),
-      both ? h('h3', {}, t('personal')) : null,
-      ...personal.map(habit => boardRow(habit, board.people, actions)),
+      ...byTimeOfDay(rows, habit => habit).flatMap(([title, habits]) => [
+        title && h('h3', {}, title), ...habits.map(habit => boardRow(habit, board.people, actions)),
+      ]),
       rows.length ? null
         : h('p', {class: 'muted'}, board.habits.length ? t('nothing_due') : t('no_habits_board'))),
+    suggestion(board, actions),
     h('button', {class: 'plain', 'data-key': 'change-screen', onclick: actions.chooseScreen},
       screen ? t('this_screen', {name: screen.name}) : t('no_screen')),
     h('a', {class: 'plain', href: `/admin?from=${encodeURIComponent(location.pathname)}`}, t('settings')),
   ];
+}
+
+/** Group items that are already in day order. There is no title if nothing has a set time. */
+function byTimeOfDay(items, habitOf) {
+  const groups = Map.groupBy(items, item => habitOf(item).time_of_day);
+  if (groups.size === 1 && groups.has('any')) return [[null, items]];
+  return [...groups].map(([part, group]) => [t(`time_${part}`), group]);
+}
+
+/** One suggestion at a time, so the tasks stay the main thing. */
+function suggestion(board, actions) {
+  const [item] = board.suggestions;
+  if (!item) return null;
+  return h('div', {class: 'suggestion'},
+    h('p', {}, suggestionText(item, board.habits)),
+    h('div', {class: 'chips'},
+      h('button', {class: 'chip', onclick: () => actions.answer(item, true)}, t('suggest_yes')),
+      h('button', {class: 'chip', onclick: () => actions.answer(item, false)}, t('suggest_no'))));
+}
+
+export function suggestionText(item, habits) {
+  const name = id => habits.find(habit => habit.id === id)?.name ?? '';
+  const values = {habit: name(item.habit_id), days: item.days, of: item.of_days};
+  return item.before_habit_id === null ? t(`suggest_${item.time_of_day}`, values)
+    : t('suggest_before', {...values, other: name(item.before_habit_id)});
 }
 
 function personHead(person, actions) {
@@ -65,12 +87,16 @@ function personHead(person, actions) {
 }
 
 function boardRow(habit, people, actions) {
-  return h('div', {class: 'board-row board-habit'},
+  const isShared = habit.people.length > 1;
+  const isFinished = habit.people.every(item => markState(habit, item));
+  const details = [habit.cue, targetText(habit), isShared && isFinished && t('everyone_did_it')]
+    .filter(Boolean).join(' · ');
+  return h('div', {class: `board-row board-habit ${isFinished ? 'is-finished' : ''}`},
     h('span', {class: 'board-name'},
       h('span', {class: 'habit-icon', 'aria-hidden': 'true'}, habit.icon || '•'),
       h('span', {class: 'habit-text'},
         h('strong', {}, habit.name),
-        targetText(habit) && h('span', {class: 'muted'}, targetText(habit)))),
+        details && h('span', {class: 'muted'}, details))),
     h('div', {class: 'cells'}, ...people.map(person => {
       const progress = habit.people.find(item => item.person_id === person.id);
       return progress ? cell(habit, progress, person, actions) : h('span');
@@ -177,9 +203,8 @@ export function chooser(board, slug, actions) {
 export function personView(board, person, actions) {
   const own = board.habits.flatMap(habit => habit.people
     .filter(progress => progress.person_id === person.id).map(progress => ({habit, progress})));
-  const today = own.filter(({progress}) => progress.due_today);
-  const weekly = own.filter(({progress}) => !progress.due_today && progress.status === 'pending');
-  const later = own.filter(({progress}) => !progress.due_today && progress.status !== 'pending');
+  const open = own.filter(({progress}) => isOpen(progress));
+  const later = own.filter(({progress}) => !isOpen(progress));
   const section = (title, items) => items.length ? [
     h('h3', {}, title),
     h('div', {class: 'habits'}, ...items.map(item => habitCard(item, actions))),
@@ -189,8 +214,8 @@ export function personView(board, person, actions) {
       h('div', {class: 'person-summary'},
         avatar(person), h('h2', {}, person.name), h('p', {}, progressText(person))),
       own.length ? null : h('p', {class: 'muted'}, t('no_habits')),
-      ...section(t('today'), today),
-      ...section(t('this_week'), weekly),
+      ...byTimeOfDay(open, ({habit}) => habit)
+        .flatMap(([title, items]) => section(title ?? t('today'), items)),
       ...section(t('not_due'), later),
       own.length ? streaks(person, own) : null),
   ];
@@ -215,9 +240,15 @@ function streakText({current, unit}) {
   return current ? t(`streak_${unit}`, {count: current}) : t('no_streak');
 }
 
+function consistencyText({consistency: {done, due, unit}}) {
+  return due ? t(`consistency_${unit}`, {done, due}) : t('no_history');
+}
+
 function habitCard({habit, progress}, actions) {
   const isCount = habit.goal.kind === 'count';
-  const details = progressDetails(habit, progress);
+  const details = [
+    habit.cue, progressDetails(habit, progress), progress.is_comeback && t('comeback'),
+  ].filter(Boolean).join(' · ');
   const card = h('button', {
     class: 'habit-main', 'data-key': `habit-${habit.id}`,
     'aria-pressed': isCount ? undefined : String(progress.status === 'done'),
@@ -242,7 +273,7 @@ function streaks(person, items) {
     h('p', {class: 'muted'}, t('streak_all', {streak: streakText(person.streak)})),
     ...items.map(({habit, progress}) => h('div', {class: 'streak-row'},
       h('span', {class: 'streak-name'}, h('strong', {}, habit.name),
-        h('span', {class: 'muted'}, streakText(progress.streak))),
+        h('span', {class: 'muted'}, consistencyText(progress), ' · ', streakText(progress.streak))),
       recentDays(progress))));
 }
 

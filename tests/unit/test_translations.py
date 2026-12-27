@@ -13,7 +13,7 @@ def test_every_string_the_board_uses_exists() -> None:
     used = set(re.findall(r"\bt\('(\w+)'", code))
     prefixes = set(re.findall(r"\bt\(`(\w+_)\$\{", code))
 
-    assert used and prefixes == {"page_", "status_", "streak_"}
+    assert used and prefixes == {"consistency_", "page_", "status_", "streak_", "suggest_", "time_"}
     assert used <= strings.keys()
     unused = {key for key in strings if key not in used and not key.startswith(tuple(prefixes))}
     assert not unused

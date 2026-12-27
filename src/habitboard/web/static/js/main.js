@@ -9,6 +9,7 @@ const SCREEN_KEY = 'habitboard-screen';
 const NO_SCREEN = '-';
 const TOAST_MS = 6000;
 const DOUBLE_TAP_MS = 400;
+const CELEBRATE_MS = 600;
 
 const el = id => document.getElementById(id);
 const slug = location.pathname.match(/^\/screen\/([^/]+)$/)?.[1] ?? null;
@@ -23,6 +24,7 @@ let saving = 0;
 let idleTimer;
 let queue = Promise.resolve();
 let toastTimer;
+let fresh = {keys: [], at: -Infinity}; // What was just finished here
 const lastTap = new Map();
 
 const screen = () => board?.screens.find(item => item.slug === slug) ?? null;
@@ -57,7 +59,19 @@ function render() {
     ? views.personView(board, person, actions) : views.overview(board, screen(), actions);
   el('main').replaceChildren(...content.filter(Boolean));
   el('people').replaceChildren(...views.tabs(board, id, actions));
+  celebrate();
   if (focused) document.querySelector(`[data-key="${focused}"]`)?.focus({preventScroll: true});
+}
+
+/** Animate a habit that was just finished, carrying on if the page is drawn again meanwhile. */
+function celebrate() {
+  const elapsed = performance.now() - fresh.at;
+  if (elapsed > CELEBRATE_MS) return;
+  for (const key of fresh.keys) {
+    const mark = document.querySelector(`[data-key="${key}"] .mark`);
+    mark?.classList.add('just-done');
+    mark?.style.setProperty('animation-delay', `${-elapsed}ms`);
+  }
 }
 
 /** Show the server's newest board, unless it is missing something tapped here. */
@@ -139,9 +153,15 @@ function add(habit, progress) {
   const day = board.day;
   const {person_id} = progress;
   const names = {habit: habit.name, person: personName(person_id)};
-  toast(habit.goal.kind === 'count'
-    ? t('toast_added', {...names, amount: progress.amount + 1, target: habit.goal.target})
-    : t('toast_done', names), () => remove(habit.id, person_id, saved));
+  const finishes = progress.status !== 'done' && progress.amount + 1 >= habit.goal.target;
+  if (finishes) fresh = {keys: [`cell-${habit.id}-${person_id}`, `habit-${habit.id}`], at: performance.now()};
+  const isLast = finishes && progress.due_today && board.habits.every(other => other.people.every(
+    item => item === progress || item.person_id !== person_id || !item.due_today || item.status === 'done'));
+  let text = t('toast_done', names);
+  if (habit.goal.kind === 'count') {
+    text = t('toast_added', {...names, amount: progress.amount + 1, target: habit.goal.target});
+  }
+  toast(isLast ? t('toast_all_done', names) : text, () => remove(habit.id, person_id, saved));
   return save(() => {
     progress.completions.push({id, habit_id: habit.id, person_id, day, amount: 1});
     setAmount(habit, progress, progress.amount + 1);
@@ -205,6 +225,15 @@ const actions = {
       }
     }
     await add(habit, progress);
+  },
+
+  async answer(suggestion, accepted) {
+    try {
+      await api.answerSuggestion(suggestion.id, accepted);
+      if (accepted) toast(t('suggest_moved'));
+    } catch {
+      toast(t('error_save'));
+    }
   },
 
   async takeAway(habit, progress) {

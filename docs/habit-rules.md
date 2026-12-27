@@ -18,10 +18,11 @@ starts the first time.
 
 | Schedule | Streak counts | Broken by |
 |---|---|---|
-| Every day, or specific weekdays | Days it was due | A due day that ended without being done |
+| Every day, or specific weekdays | Days it was due | Two due days in a row that were missed |
 | N times per week | Weeks | A week in which N can no longer be reached |
 
 - Today, or this week, never breaks a streak while it can still be met.
+- One missed day pauses a streak instead of ending it, because it does little harm to a habit.
 - Days that are not due neither add to a streak nor break it.
 - A week cut short, because the habit started or was archived partway through, cannot break a streak.
 - Schedule and goal changes apply from the day they are made. A change to the number of times per
@@ -44,3 +45,19 @@ Habitboard is not a chore list: there is no habit that one person can do on beha
 ## Editing past days
 
 Anyone can fill in or undo the last 7 days. Older days need the admin password.
+
+## The order of the day
+
+Habits are listed in the order they are meant to be done: morning, afternoon (from noon), evening
+(from 5pm), night (from 9pm until the day resets), then any time.
+
+Habitboard compares this with when each habit was really marked done, and suggests moving a habit
+that is usually done at another time, or before another one. It never moves anything by itself. A
+suggestion needs the same pattern on at least 5 days and 75% of the last 28 days on which it was
+done. These say little about when a habit was done, so they are ignored:
+
+- days filled in later;
+- three or more habits marked within two minutes of each other by the same person;
+- habits with a count, which are spread over the day.
+
+A dismissed suggestion stays away for 90 days.

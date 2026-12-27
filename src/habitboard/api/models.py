@@ -13,12 +13,14 @@ from habitboard.core.habits import (
     Goal,
     Paused,
     Schedule,
+    TimeOfDay,
     TimesPerWeek,
     Weekdays,
 )
 from habitboard.core.household import AvatarKind
 from habitboard.core.screens import Screen
-from habitboard.core.streaks import DayStatus, Streak, Unit
+from habitboard.core.streaks import Consistency, DayStatus, Streak, Unit
+from habitboard.core.timing import Suggestion
 from habitboard.service import Board, HabitToday, PersonToday, Progress
 
 
@@ -47,6 +49,16 @@ class StreakOut(BaseModel):
     @classmethod
     def of(cls, streak: Streak) -> "StreakOut":
         return cls(current=streak.current, longest=streak.longest, unit=streak.unit)
+
+
+class ConsistencyOut(BaseModel):
+    done: int
+    due: int = Field(description="Of the last 30 days, or 8 weeks, those it was due")
+    unit: Unit
+
+    @classmethod
+    def of(cls, item: Consistency) -> "ConsistencyOut":
+        return cls(done=item.done, due=item.due, unit=item.unit)
 
 
 class PersonOut(BaseModel):
@@ -161,6 +173,8 @@ class ProgressOut(BaseModel):
     due_today: bool
     done_this_week: int = Field(description="Days done, for a times-per-week schedule")
     streak: StreakOut
+    consistency: ConsistencyOut
+    is_comeback: bool = Field(description="A chance to pick it up again after a single miss")
     recent: list[DayOut] = Field(description="The last 7 days, ending today")
     completions: list[CompletionOut] = Field(description="Today's completions, oldest first")
 
@@ -173,6 +187,8 @@ class ProgressOut(BaseModel):
             due_today=item.due_today,
             done_this_week=item.done_this_week,
             streak=StreakOut.of(item.streak),
+            consistency=ConsistencyOut.of(item.consistency),
+            is_comeback=item.is_comeback,
             recent=[DayOut(day=day, status=status) for day, status in item.recent],
             completions=[CompletionOut.of(c) for c in item.completions],
         )
@@ -185,6 +201,8 @@ class HabitOut(BaseModel):
     owner_id: int | None = Field(
         description="Null for a shared habit, which everyone does themselves"
     )
+    time_of_day: TimeOfDay
+    cue: str = Field(description="What it follows, such as After breakfast")
     schedule: ScheduleModel
     goal: GoalModel
     people: list[ProgressOut] = Field(
@@ -198,6 +216,8 @@ class HabitOut(BaseModel):
             name=item.habit.name,
             icon=item.habit.icon,
             owner_id=item.habit.owner_id,
+            time_of_day=item.habit.time_of_day,
+            cue=item.habit.cue,
             schedule=schedule_out(item.rule.schedule),
             goal=goal_out(item.rule.goal),
             people=[ProgressOut.of(p) for p in item.people],
@@ -229,14 +249,35 @@ class ScreenIn(BaseModel):
     default_person_id: int | None = None
 
 
+class SuggestionOut(BaseModel):
+    id: str
+    habit_id: int
+    time_of_day: TimeOfDay = Field(description="When the habit is usually done")
+    before_habit_id: int | None = Field(description="Set if it only needs to move up the list")
+    days: int
+    of_days: int
+
+    @classmethod
+    def of(cls, item: Suggestion) -> "SuggestionOut":
+        return cls(
+            id=item.key,
+            habit_id=item.habit_id,
+            time_of_day=item.time_of_day,
+            before_habit_id=item.before_id,
+            days=item.days,
+            of_days=item.of_days,
+        )
+
+
 class BoardOut(BaseModel):
     revision: int = Field(description="Goes up with every change")
     household: HouseholdOut
     day: date
     day_ends_at: datetime
     people: list[PersonOut]
-    habits: list[HabitOut]
+    habits: list[HabitOut] = Field(description="In the order they are done during a day")
     screens: list[ScreenOut]
+    suggestions: list[SuggestionOut] = Field(description="Better places for habits in the day")
 
     @classmethod
     def of(cls, board: Board) -> "BoardOut":
@@ -254,6 +295,7 @@ class BoardOut(BaseModel):
             people=[PersonOut.of(p) for p in board.people],
             habits=[HabitOut.of(h) for h in board.habits],
             screens=[ScreenOut.of(s) for s in board.screens],
+            suggestions=[SuggestionOut.of(s) for s in board.suggestions],
         )
 
 

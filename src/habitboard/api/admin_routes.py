@@ -118,7 +118,15 @@ def admin_router(admin: AdminService, auth: Auth) -> APIRouter:
     @private.post("/habits", status_code=201)
     def add_habit(body: HabitIn) -> AdminHabitOut:
         return AdminHabitOut.of(
-            admin.add_habit(body.name, body.icon, body.owner_id, body.schedule_in(), body.goal_in())
+            admin.add_habit(
+                body.name,
+                body.icon,
+                body.owner_id,
+                body.schedule_in(),
+                body.goal_in(),
+                body.time_of_day,
+                body.cue,
+            )
         )
 
     @private.put("/habits/order", status_code=204)
@@ -129,7 +137,15 @@ def admin_router(admin: AdminService, auth: Auth) -> APIRouter:
     def update_habit(habit_id: int, body: HabitEdit) -> AdminHabitOut:
         """Change a habit. A new schedule or goal applies from today."""
         return AdminHabitOut.of(
-            admin.update_habit(habit_id, body.name, body.icon, body.schedule_in(), body.goal_in())
+            admin.update_habit(
+                habit_id,
+                body.name,
+                body.icon,
+                body.schedule_in(),
+                body.goal_in(),
+                body.time_of_day,
+                body.cue,
+            )
         )
 
     @private.post("/habits/{habit_id}/archive")
