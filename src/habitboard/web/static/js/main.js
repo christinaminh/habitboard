@@ -10,6 +10,7 @@ const NO_SCREEN = '-';
 const TOAST_MS = 6000;
 const DOUBLE_TAP_MS = 400;
 const CELEBRATE_MS = 600;
+const RETURNS = ['pick_up', 'small_step', 'rethink'];
 
 const el = id => document.getElementById(id);
 const slug = location.pathname.match(/^\/screen\/([^/]+)$/)?.[1] ?? null;
@@ -161,6 +162,7 @@ function add(habit, progress) {
   if (habit.goal.kind === 'count') {
     text = t('toast_added', {...names, amount: progress.amount + 1, target: habit.goal.target});
   }
+  if (finishes && RETURNS.includes(progress.encouragement)) text = t('toast_back', names);
   toast(isLast ? t('toast_all_done', names) : text, () => remove(habit.id, person_id, saved));
   return save(() => {
     progress.completions.push({id, habit_id: habit.id, person_id, day, amount: 1});

@@ -119,6 +119,8 @@ class Habit:
     time_of_day: TimeOfDay = TimeOfDay.ANY
     cue: str = ""
     """What it follows, in the person's own words, such as "After breakfast"."""
+    small_step: str = ""
+    """The smallest version worth doing on a hard day, such as "One page"."""
 
     def __post_init__(self) -> None:
         starts = [rule.effective_from for rule in self.rules]

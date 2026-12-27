@@ -26,7 +26,6 @@ from habitboard.core.streaks import (
     day_status,
     days_done_this_week,
     habit_streak,
-    is_comeback,
     is_due_today,
     periods,
     person_streak,
@@ -69,14 +68,6 @@ class TestDaySchedules:
 
     def test_two_missed_days_in_a_row_end_the_streak(self) -> None:
         assert habit_streak(habit(Daily()), done(0, 1, 4), day(4)) == Streak(1, 2, Unit.DAY)
-
-    def test_comeback_only_after_a_single_miss(self) -> None:
-        h = habit(Daily())
-
-        assert is_comeback(h, done(0, 1), day(3))
-        assert not is_comeback(h, done(0, 1, 3), day(3))
-        assert not is_comeback(h, done(0, 1), day(4))
-        assert not is_comeback(h, done(0, 1), day(2))
 
     def test_consistency_counts_recent_days_that_were_due(self) -> None:
         h = habit(Daily())

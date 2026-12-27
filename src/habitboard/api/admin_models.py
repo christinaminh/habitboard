@@ -103,6 +103,7 @@ class HabitEdit(In):
     icon: str = Field(default="", max_length=16)
     time_of_day: TimeOfDay = TimeOfDay.ANY
     cue: str = Field(default="", max_length=40, description="What it follows, in a few words")
+    small_step: str = Field(default="", max_length=40, description="Enough on a hard day")
     schedule: ScheduleModel
     goal: GoalModel
 
@@ -134,6 +135,7 @@ class AdminHabitOut(BaseModel):
     owner_id: int | None
     time_of_day: TimeOfDay
     cue: str
+    small_step: str
     schedule: ScheduleModel
     goal: GoalModel
     started_on: date
@@ -149,6 +151,7 @@ class AdminHabitOut(BaseModel):
             owner_id=item.owner_id,
             time_of_day=item.time_of_day,
             cue=item.cue,
+            small_step=item.small_step,
             schedule=schedule_out(latest.schedule),
             goal=goal_out(latest.goal),
             started_on=item.started_on,

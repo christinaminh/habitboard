@@ -39,7 +39,7 @@ export function overview(board, screen, actions) {
       h('div', {class: 'board-row board-head'}, h('span', {class: 'board-name'}),
         h('div', {class: 'cells'}, ...board.people.map(p => personHead(p, actions)))),
       ...byTimeOfDay(rows, habit => habit).flatMap(([title, habits]) => [
-        title && h('h3', {}, title), ...habits.map(habit => boardRow(habit, board.people, actions)),
+        title && h('h3', {}, title), ...habits.map(habit => boardRow(habit, board, actions)),
       ]),
       rows.length ? null
         : h('p', {class: 'muted'}, board.habits.length ? t('nothing_due') : t('no_habits_board'))),
@@ -75,6 +75,19 @@ export function suggestionText(item, habits) {
     : t('suggest_before', {...values, other: name(item.before_habit_id)});
 }
 
+/** A kind word for a habit. The wording changes daily, because repeated messages stop being read. */
+function encouragement(board, habit, progress) {
+  const kind = progress.encouragement;
+  if (!kind || progress.status !== 'pending') return null;
+  if (kind === 'small_step' && habit.small_step) {
+    return t('encourage_own_step', {step: habit.small_step});
+  }
+  // Doing part of it could mean taking part of a dose.
+  const isMedicine = habit.icon === '💊' && kind !== 'new';
+  const choices = t(`encourage_${isMedicine ? 'pick_up' : kind}`).split('|');
+  return choices[(Date.parse(board.day) / 86_400_000 + habit.id) % choices.length];
+}
+
 function personHead(person, actions) {
   const {done_today: done, due_today: due} = person;
   return h('button', {
@@ -86,18 +99,21 @@ function personHead(person, actions) {
   h('span', {class: 'tab-name'}, person.name));
 }
 
-function boardRow(habit, people, actions) {
+function boardRow(habit, board, actions) {
   const isShared = habit.people.length > 1;
   const isFinished = habit.people.every(item => markState(habit, item));
   const details = [habit.cue, targetText(habit), isShared && isFinished && t('everyone_did_it')]
     .filter(Boolean).join(' · ');
+  // No name, so nobody is singled out on a shared screen.
+  const kind = habit.people.map(item => encouragement(board, habit, item)).find(Boolean);
   return h('div', {class: `board-row board-habit ${isFinished ? 'is-finished' : ''}`},
     h('span', {class: 'board-name'},
       h('span', {class: 'habit-icon', 'aria-hidden': 'true'}, habit.icon || '•'),
       h('span', {class: 'habit-text'},
         h('strong', {}, habit.name),
-        details && h('span', {class: 'muted'}, details))),
-    h('div', {class: 'cells'}, ...people.map(person => {
+        details && h('span', {class: 'muted'}, details),
+        kind && h('span', {class: 'encouragement'}, kind))),
+    h('div', {class: 'cells'}, ...board.people.map(person => {
       const progress = habit.people.find(item => item.person_id === person.id);
       return progress ? cell(habit, progress, person, actions) : h('span');
     })));
@@ -207,7 +223,7 @@ export function personView(board, person, actions) {
   const later = own.filter(({progress}) => !isOpen(progress));
   const section = (title, items) => items.length ? [
     h('h3', {}, title),
-    h('div', {class: 'habits'}, ...items.map(item => habitCard(item, actions))),
+    h('div', {class: 'habits'}, ...items.map(item => habitCard(item, board, actions))),
   ] : [];
   return [
     h('div', {class: 'person-page', style: colors(person.color)},
@@ -244,11 +260,10 @@ function consistencyText({consistency: {done, due, unit}}) {
   return due ? t(`consistency_${unit}`, {done, due}) : t('no_history');
 }
 
-function habitCard({habit, progress}, actions) {
+function habitCard({habit, progress}, board, actions) {
   const isCount = habit.goal.kind === 'count';
-  const details = [
-    habit.cue, progressDetails(habit, progress), progress.is_comeback && t('comeback'),
-  ].filter(Boolean).join(' · ');
+  const details = [habit.cue, progressDetails(habit, progress)].filter(Boolean).join(' · ');
+  const kind = encouragement(board, habit, progress);
   const card = h('button', {
     class: 'habit-main', 'data-key': `habit-${habit.id}`,
     'aria-pressed': isCount ? undefined : String(progress.status === 'done'),
@@ -257,7 +272,8 @@ function habitCard({habit, progress}, actions) {
   h('span', {class: 'habit-icon', 'aria-hidden': 'true'}, habit.icon || '•'),
   h('span', {class: 'habit-text'},
     h('strong', {}, habit.name),
-    details && h('span', {class: 'muted'}, details)),
+    details && h('span', {class: 'muted'}, details),
+    kind && h('span', {class: 'encouragement'}, kind)),
   mark(habit, progress));
   const minus = isCount && progress.amount > 0 ? h('button', {
     class: 'minus', 'data-key': `minus-${habit.id}`,

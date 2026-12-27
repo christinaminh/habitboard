@@ -112,6 +112,9 @@ function editor(app, habit, board) {
   const cue = h('input', {
     value: habit?.cue ?? '', maxlength: 40, autocomplete: 'off', placeholder: t('cue_example'),
   });
+  const smallStep = h('input', {
+    value: habit?.small_step ?? '', maxlength: 40, autocomplete: 'off', placeholder: t('small_step_example'),
+  });
   const icon = h('input', {
     value: habit?.icon ?? '', maxlength: 16, autocomplete: 'off', 'aria-label': t('icon'),
     oninput: () => markIcon(),
@@ -164,6 +167,7 @@ function editor(app, habit, board) {
     icon: icon.value.trim(),
     time_of_day: time,
     cue: cue.value,
+    small_step: smallStep.value,
     schedule: {kind, ...kind === 'weekdays' && {days: [...days].sort()}, ...kind === 'times_per_week' && {times}},
     goal: counts.checked
       ? {kind: 'count', target: Number(target.value), unit: unit.value.trim()} : {kind: 'checkbox'},
@@ -190,6 +194,7 @@ function editor(app, habit, board) {
     group(t('when'), choice(TIMES.map(part => [part, t(`time_${part}`)]), time,
       value => { time = value; }), h('small', {}, t('when_hint'))),
     field(t('cue'), cue, t('cue_hint')),
+    field(t('small_step'), smallStep, t('small_step_hint')),
     h('label', {class: 'check-field'}, counts, t('counts')),
     countFields,
     group(t('icon'), h('div', {class: 'icons'}, ...icons), field(t('other_icon'), icon)),

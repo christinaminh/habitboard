@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from threading import Lock
 
 from habitboard.core.days import BACKFILL_DAYS, can_edit
+from habitboard.core.encouragement import Encouragement, encourage
 from habitboard.core.habits import Completion, Habit, Rule
 from habitboard.core.household import Household, Person
 from habitboard.core.screens import Screen
@@ -19,7 +20,6 @@ from habitboard.core.streaks import (
     day_status,
     days_done_this_week,
     habit_streak,
-    is_comeback,
     is_due_today,
     person_streak,
 )
@@ -53,8 +53,8 @@ class Progress:
     done_this_week: int
     streak: Streak
     consistency: Consistency
-    is_comeback: bool
-    """Whether today is the chance to pick it up again after one miss."""
+    encouragement: Encouragement | None
+    """Set for at most one habit per person, so that it stays welcome."""
     recent: list[tuple[date, DayStatus]]
     """The last 7 days, ending today."""
     completions: list[Completion]
@@ -135,6 +135,7 @@ class BoardService:
         for person in people:
             history = []
             mine = []
+            habit_ids = []
             for habit in habits:
                 own = habit.for_person(person)
                 if own is None:
@@ -144,8 +145,11 @@ class BoardService:
                 history.append((own, own_totals))
                 if not habit.archived_on and own.is_active_on(today):
                     item = _progress(own, person, own_totals, taps.get(key, []), today)
-                    progress[habit.id].append(item)
                     mine.append(item)
+                    habit_ids.append(habit.id)
+            mine = _with_one_encouragement(mine)
+            for habit_id, item in zip(habit_ids, mine, strict=True):
+                progress[habit_id].append(item)
             summaries.append(_person_today(person, mine, person_streak(history, today)))
 
         shown = []
@@ -260,10 +264,22 @@ def _progress(
         days_done_this_week(habit, totals, today),
         habit_streak(habit, totals, today),
         consistency(habit, totals, today),
-        is_comeback(habit, totals, today),
+        encourage(habit, totals, today),
         [(day, day_status(habit, day, totals, today)) for day in days],
         taps,
     )
+
+
+def _with_one_encouragement(habits: list[Progress]) -> list[Progress]:
+    order = list(Encouragement)
+    kinds = [order.index(item.encouragement) for item in habits if item.encouragement]
+    if not kinds:
+        return habits
+    best = order[min(kinds)]
+    chosen = next(n for n, item in enumerate(habits) if item.encouragement is best)
+    return [
+        item if n == chosen else replace(item, encouragement=None) for n, item in enumerate(habits)
+    ]
 
 
 def _person_today(person: Person, habits: list[Progress], streak: Streak) -> PersonToday:

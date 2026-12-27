@@ -204,19 +204,28 @@ class Store:
         sort_order: int = 0,
         time_of_day: TimeOfDay = TimeOfDay.ANY,
         cue: str = "",
+        small_step: str = "",
     ) -> Habit:
         with self._db.write() as db:
             if owner_id is not None:
                 _load_person(db, owner_id)
             cursor = db.execute(
-                "INSERT INTO habits (owner_id, name, icon, sort_order, time_of_day, cue) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (owner_id, name, icon, sort_order, time_of_day, cue),
+                "INSERT INTO habits (owner_id, name, icon, sort_order, time_of_day, cue, "
+                "small_step) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (owner_id, name, icon, sort_order, time_of_day, cue, small_step),
             )
             habit_id = _new_id(cursor)
             _save_rule(db, habit_id, rule)
         return Habit(
-            habit_id, name, owner_id, (rule,), icon, sort_order, time_of_day=time_of_day, cue=cue
+            habit_id,
+            name,
+            owner_id,
+            (rule,),
+            icon,
+            sort_order,
+            time_of_day=time_of_day,
+            cue=cue,
+            small_step=small_step,
         )
 
     def update_habit(self, habit: Habit) -> None:
@@ -228,7 +237,7 @@ class Store:
         with self._db.write() as db:
             cursor = db.execute(
                 "UPDATE habits SET name = ?, icon = ?, sort_order = ?, archived_on = ?, "
-                "time_of_day = ?, cue = ? WHERE id = ?",
+                "time_of_day = ?, cue = ?, small_step = ? WHERE id = ?",
                 (
                     habit.name,
                     habit.icon,
@@ -236,6 +245,7 @@ class Store:
                     habit.archived_on.isoformat() if habit.archived_on else None,
                     habit.time_of_day,
                     habit.cue,
+                    habit.small_step,
                     habit.id,
                 ),
             )
@@ -510,6 +520,7 @@ def _habit(row: sqlite3.Row, rules: list[Rule]) -> Habit:
         date.fromisoformat(row["archived_on"]) if row["archived_on"] else None,
         TimeOfDay(row["time_of_day"]),
         row["cue"],
+        row["small_step"],
     )
 
 

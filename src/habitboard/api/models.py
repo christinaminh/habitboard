@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from habitboard.core.encouragement import Encouragement
 from habitboard.core.habits import (
     Checkbox,
     Completion,
@@ -174,7 +175,9 @@ class ProgressOut(BaseModel):
     done_this_week: int = Field(description="Days done, for a times-per-week schedule")
     streak: StreakOut
     consistency: ConsistencyOut
-    is_comeback: bool = Field(description="A chance to pick it up again after a single miss")
+    encouragement: Encouragement | None = Field(
+        description="A kind word to show, on at most one habit per person"
+    )
     recent: list[DayOut] = Field(description="The last 7 days, ending today")
     completions: list[CompletionOut] = Field(description="Today's completions, oldest first")
 
@@ -188,7 +191,7 @@ class ProgressOut(BaseModel):
             done_this_week=item.done_this_week,
             streak=StreakOut.of(item.streak),
             consistency=ConsistencyOut.of(item.consistency),
-            is_comeback=item.is_comeback,
+            encouragement=item.encouragement,
             recent=[DayOut(day=day, status=status) for day, status in item.recent],
             completions=[CompletionOut.of(c) for c in item.completions],
         )
@@ -203,6 +206,7 @@ class HabitOut(BaseModel):
     )
     time_of_day: TimeOfDay
     cue: str = Field(description="What it follows, such as After breakfast")
+    small_step: str = Field(description="The smallest version that still counts, such as One page")
     schedule: ScheduleModel
     goal: GoalModel
     people: list[ProgressOut] = Field(
@@ -218,6 +222,7 @@ class HabitOut(BaseModel):
             owner_id=item.habit.owner_id,
             time_of_day=item.habit.time_of_day,
             cue=item.habit.cue,
+            small_step=item.habit.small_step,
             schedule=schedule_out(item.rule.schedule),
             goal=goal_out(item.rule.goal),
             people=[ProgressOut.of(p) for p in item.people],

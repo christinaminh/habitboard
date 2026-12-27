@@ -153,14 +153,6 @@ def consistency(habit: Habit, totals: Totals, today: date) -> Consistency:
     return Consistency(judged.count(Outcome.MET), len(judged), unit)
 
 
-def is_comeback(habit: Habit, totals: Totals, today: date) -> bool:
-    """Whether today is the chance to pick a day-based habit up again after a single miss."""
-    last = periods(habit, totals, today)[-3:]
-    return [p.outcome for p in last] == [Outcome.MET, Outcome.MISSED, Outcome.PENDING] and all(
-        p.unit is Unit.DAY for p in last
-    )
-
-
 def person_streak(habits: Iterable[tuple[Habit, Totals]], today: date) -> Streak:
     """Return a person's streak of days on which everything due was done.
 

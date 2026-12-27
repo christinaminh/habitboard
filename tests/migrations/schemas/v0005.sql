@@ -42,10 +42,10 @@ CREATE TABLE habits (
     icon TEXT NOT NULL DEFAULT '',
     sort_order INTEGER NOT NULL DEFAULT 0,
     archived_on TEXT
-, time_of_day TEXT NOT NULL DEFAULT 'any', cue TEXT NOT NULL DEFAULT '') STRICT;
-INSERT INTO "habits" VALUES(1,1,'Stretch','',0,NULL,'morning','After breakfast');
-INSERT INTO "habits" VALUES(2,2,'Water','',0,NULL,'any','');
-INSERT INTO "habits" VALUES(3,NULL,'Plants','',0,NULL,'any','');
+, time_of_day TEXT NOT NULL DEFAULT 'any', cue TEXT NOT NULL DEFAULT '', small_step TEXT NOT NULL DEFAULT '') STRICT;
+INSERT INTO "habits" VALUES(1,1,'Stretch','',0,NULL,'morning','After breakfast','One stretch');
+INSERT INTO "habits" VALUES(2,2,'Water','',0,NULL,'any','','');
+INSERT INTO "habits" VALUES(3,NULL,'Plants','',0,NULL,'any','','');
 CREATE TABLE household (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     name TEXT NOT NULL,

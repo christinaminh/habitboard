@@ -226,3 +226,16 @@ def test_dismissed_suggestions_stay_away(client: TestClient, clock: Clock) -> No
     assert client.post(f"/api/v1/suggestions/{found['id']}/dismiss").status_code == 204
 
     assert board(client)["suggestions"] == []
+
+
+def test_one_encouragement_per_person(admin: TestClient, clock: Clock) -> None:
+    add_habit(admin, name="Read", small_step="One page")
+    add_habit(admin, name="Walk")
+    clock.now += timedelta(days=3)
+
+    habits = board(admin)["habits"]
+
+    assert habits[0]["small_step"] == "One page"
+    assert [p["encouragement"] for h in habits for p in h["people"]].count("small_step") == len(
+        board(admin)["people"]
+    )

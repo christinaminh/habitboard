@@ -1,5 +1,6 @@
 ALTER TABLE habits ADD COLUMN time_of_day TEXT NOT NULL DEFAULT 'any';
 ALTER TABLE habits ADD COLUMN cue TEXT NOT NULL DEFAULT '';
+ALTER TABLE habits ADD COLUMN small_step TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE dismissed_suggestions (
     suggestion TEXT PRIMARY KEY,

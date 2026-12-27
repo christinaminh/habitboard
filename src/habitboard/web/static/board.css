@@ -85,6 +85,7 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 .is-met .check { color: light-dark(var(--person), color-mix(in srgb, var(--person) 60%, white)); }
 
 .is-finished .habit-text { opacity: .7; }
+.encouragement { display: block; font-size: .85rem; font-style: italic; }
 .just-done { animation: just-done .6s ease-out both; }
 @keyframes just-done { 0% { transform: scale(.6); } 45% { transform: scale(1.2); } 100% { transform: none; } }
 

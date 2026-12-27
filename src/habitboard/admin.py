@@ -49,6 +49,7 @@ class AdminService:
         goal: Goal,
         time_of_day: TimeOfDay = TimeOfDay.ANY,
         cue: str = "",
+        small_step: str = "",
     ) -> Habit:
         rule = Rule(self._board.today(), self._in_household_weeks(schedule), goal)
         habit = self._store.add_habit(
@@ -59,6 +60,7 @@ class AdminService:
             sort_order=self._last_place(),
             time_of_day=time_of_day,
             cue=cue,
+            small_step=small_step,
         )
         self._board.changed()
         return habit
@@ -72,6 +74,7 @@ class AdminService:
         goal: Goal,
         time_of_day: TimeOfDay = TimeOfDay.ANY,
         cue: str = "",
+        small_step: str = "",
     ) -> Habit:
         """Change a habit. A new schedule or goal applies from today."""
         habit = self._store.habit(habit_id)
@@ -85,7 +88,7 @@ class AdminService:
             habit = self._store.change_rule(habit_id, self._board.today(), schedule, goal)
         if time_of_day is not habit.time_of_day:
             habit = replace(habit, time_of_day=time_of_day, sort_order=self._last_place())
-        habit = replace(habit, name=name, icon=icon, cue=cue)
+        habit = replace(habit, name=name, icon=icon, cue=cue, small_step=small_step)
         self._store.update_habit(habit)
         self._board.changed()
         return habit

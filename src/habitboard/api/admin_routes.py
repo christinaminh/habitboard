@@ -126,6 +126,7 @@ def admin_router(admin: AdminService, auth: Auth) -> APIRouter:
                 body.goal_in(),
                 body.time_of_day,
                 body.cue,
+                body.small_step,
             )
         )
 
@@ -145,6 +146,7 @@ def admin_router(admin: AdminService, auth: Auth) -> APIRouter:
                 body.goal_in(),
                 body.time_of_day,
                 body.cue,
+                body.small_step,
             )
         )
 
