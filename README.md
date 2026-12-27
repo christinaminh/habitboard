@@ -4,8 +4,8 @@ A self-hosted household habit board. Touchscreens in different rooms show the sa
 can tap a habit to mark it done, and every screen updates right away. Shared habits are ones everyone
 does themselves, each with their own check mark.
 
-> **Status: early development.** The board works with demo data, but there is no installer yet,
-> and only habits can be managed in the settings. The first release will be v0.1.0.
+> **Status: early development.** The board and its settings work, but there is no installer yet.
+> The first release will be v0.1.0.
 
 ## Try the demo
 
@@ -23,9 +23,11 @@ Then open <http://127.0.0.1:8080>. The household is made up, and changes are los
   telemetry, or internet calls while it runs.
 - **For the whole household.** Personal and shared habits, streaks, history, and one-tap switching
   between people.
+- **Kind to habits.** Follows the order of the day, forgives a missed day, and suggests better times.
+  See [the evidence behind it](docs/motivation.md).
 - **Any screen.** Raspberry Pi kiosks, wall tablets, phones, and desktop browsers.
 - **Light.** The server is designed to share a Raspberry Pi 4 or 5 with other services.
-- **Open.** A documented REST API and a versioned JSON export format.
+- **Open.** A documented REST API and a [versioned JSON export](docs/export-format.md).
 
 ## Planned hardware support
 

@@ -122,6 +122,13 @@ class ImageOut(BaseModel):
     id: str = Field(description="Use as the value of an image avatar. Shown at /avatars/{id}.png")
 
 
+class ImportOut(BaseModel):
+    people: int
+    habits: int
+    completions: int
+    copy_name: str = Field(description="A copy of the old database, next to the live one")
+
+
 class ScreenEdit(In):
     name: Name
     default_person_id: int | None = Field(description="Null to show everyone")

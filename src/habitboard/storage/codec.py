@@ -1,4 +1,4 @@
-"""Converts domain values to and from their stored form. The JSON export will share it."""
+"""Converts domain values to and from their stored form."""
 
 import json
 from datetime import UTC, datetime

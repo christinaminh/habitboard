@@ -3,6 +3,7 @@
 import hashlib
 from collections.abc import Sequence
 from dataclasses import replace
+from importlib.metadata import version
 
 from habitboard.auth import hash_password
 from habitboard.core.habits import Goal, Habit, Rule, Schedule, TimeOfDay, TimesPerWeek
@@ -11,6 +12,7 @@ from habitboard.demo import load_demo
 from habitboard.images import clean_png
 from habitboard.service import BoardService
 from habitboard.storage.store import NotAllowedError, Store
+from habitboard.storage.transfer import Export, read_export
 
 
 class AdminService:
@@ -40,6 +42,18 @@ class AdminService:
     def save_household(self, household: Household) -> None:
         self._store.save_household(household)
         self._board.changed()
+
+    # Export and import
+
+    def export(self) -> Export:
+        return self._store.export(version("habitboard"), self._board.now())
+
+    def replace_with(self, data: bytes) -> tuple[Export, str]:
+        """Replace everything with an export, after copying the database."""
+        export = read_export(data)
+        copy = self._store.replace_with(export, self._board.now())
+        self._board.changed()
+        return export, copy
 
     # People
 

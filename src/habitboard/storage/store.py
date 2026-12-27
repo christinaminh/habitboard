@@ -31,6 +31,7 @@ from habitboard.storage.codec import (
     schedule_to_json,
 )
 from habitboard.storage.database import Database
+from habitboard.storage.transfer import Export, export_household, import_household
 
 
 class NotFoundError(LookupError):
@@ -47,6 +48,18 @@ MAX_SCREENS = 50
 class Store:
     def __init__(self, database: Database) -> None:
         self._db = database
+
+    # Export and import
+
+    def export(self, app_version: str, now: datetime) -> Export:
+        return export_household(self._db, app_version, now)
+
+    def replace_with(self, data: Export, now: datetime) -> str:
+        """Replace the household with an export. Returns the name of a copy made first."""
+        copy = self._db.path.with_name(f"{self._db.path.name}.before-import-{now:%Y%m%d-%H%M%S}")
+        self._db.copy_to(copy)
+        import_household(self._db, data)
+        return copy.name
 
     # Household
 

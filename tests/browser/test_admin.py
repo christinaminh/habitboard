@@ -112,5 +112,19 @@ def test_managing_people_and_screens(
     page.get_by_label("Household name").fill("Cabin")
     page.get_by_role("button", name="Save").tap()
     expect(page.get_by_text("Settings saved")).to_be_visible()
+
+    with page.expect_download() as download:
+        page.get_by_role("link", name="Download everything").tap()
+    page.get_by_role("link", name="Habits").tap()
+    page.locator(".item-main", has_text="Read").tap()
+    page.get_by_role("button", name="Archive habit").tap()
+    expect(screen.locator(".board-habit", has_text="Read")).to_have_count(0)
+    page.get_by_role("link", name="Settings").tap()
+    page.get_by_label("Replace with a downloaded file").set_input_files(download.value.path())
+    page.get_by_role("button", name="Replace everything").tap()
+    expect(screen.locator(".board-habit", has_text="Read")).to_have_count(1)
+
+    expect(page.get_by_role("heading", name="People")).to_be_visible()
+    page.get_by_role("link", name="Settings").tap()
     page.get_by_role("button", name="Log out").tap()
     expect(page.get_by_role("button", name="Log in")).to_be_visible()

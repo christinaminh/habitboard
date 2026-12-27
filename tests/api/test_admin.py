@@ -337,6 +337,8 @@ def test_changing_the_household(admin: TestClient) -> None:
         ("POST", "people/1/archive"),
         ("POST", "images"),
         ("PUT", "household"),
+        ("GET", "export"),
+        ("POST", "import"),
         ("DELETE", "screens/1"),
     ],
 )
@@ -344,3 +346,17 @@ def test_managing_needs_a_login(admin: TestClient, method: str, path: str) -> No
     admin.cookies.clear()
 
     assert admin.request(method, f"/api/v1/admin/{path}").status_code == 401
+
+
+def test_export_and_import(admin: TestClient) -> None:
+    add_habit(admin)
+    file = admin.get("/api/v1/admin/export")
+    assert file.headers["Content-Disposition"].endswith('.json"')
+    add_habit(admin, name="Later")
+
+    result = admin.post("/api/v1/admin/import", content=file.content)
+
+    assert (result.status_code, result.json()["habits"]) == (200, 1)
+    assert [h["name"] for h in board(admin)["habits"]] == ["Stretch"]
+    assert admin.get("/api/v1/admin/habits").status_code == 200  # Still logged in
+    assert admin.post("/api/v1/admin/import", content=b"{}").json()["error"] == "bad_export"

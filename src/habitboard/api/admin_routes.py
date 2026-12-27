@@ -15,6 +15,7 @@ from habitboard.api.admin_models import (
     HabitIn,
     HouseholdSettings,
     ImageOut,
+    ImportOut,
     OrderIn,
     PasswordChangeIn,
     PasswordIn,
@@ -33,9 +34,11 @@ from habitboard.auth import (
     csrf_token,
 )
 from habitboard.images import MAX_BYTES, BadImageError
+from habitboard.storage.transfer import BadExportError, Export
 
 COOKIE = "habitboard_session"
 CSRF_HEADER = "Habitboard-CSRF"
+MAX_IMPORT_BYTES = 64_000_000
 
 ERRORS: dict[int | str, dict[str, Any]] = {
     401: {"model": ErrorOut, "description": "Not logged in, or the wrong password"},
@@ -122,6 +125,35 @@ def admin_router(admin: AdminService, auth: Auth) -> APIRouter:
         """Change the household. A new week start applies to habits added later."""
         admin.save_household(body.to_domain())
         return body
+
+    @private.get("/export", response_model=Export)
+    def export(response: Response) -> Export:
+        """Download the whole household. See docs/export-format.md."""
+        data = admin.export()
+        name = f"habitboard-{data.exported_at:%Y-%m-%d}.json"
+        response.headers["Content-Disposition"] = f'attachment; filename="{name}"'
+        response.headers["Cache-Control"] = "no-store"
+        return data
+
+    @private.post(
+        "/import",
+        responses={400: {"model": ErrorOut, "description": "Not a usable export"}},
+        openapi_extra={"requestBody": {"content": {"application/json": {}}, "required": True}},
+    )
+    async def import_export(request: Request) -> ImportOut:
+        """Replace the whole household with an export. The admin password stays the same."""
+        data = bytearray()
+        async for part in request.stream():
+            data += part
+            if len(data) > MAX_IMPORT_BYTES:
+                raise BadExportError("the file is too large")
+        new, copy = await run_in_threadpool(admin.replace_with, bytes(data))
+        return ImportOut(
+            people=len(new.people),
+            habits=len(new.habits),
+            completions=len(new.completions),
+            copy_name=copy,
+        )
 
     @private.get("/people")
     def people() -> list[AdminPersonOut]:
@@ -237,6 +269,10 @@ def admin_router(admin: AdminService, auth: Auth) -> APIRouter:
 
 
 def add_auth_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(BadExportError)
+    def bad_export(request: Request, error: Exception) -> JSONResponse:
+        return JSONResponse({"error": "bad_export", "message": str(error)}, 400)
+
     @app.exception_handler(BadImageError)
     def bad_image(request: Request, error: Exception) -> JSONResponse:
         return JSONResponse({"error": "bad_image", "message": str(error)}, 400)

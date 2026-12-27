@@ -14,10 +14,10 @@ export function setCsrf(token) {
   csrf = token;
 }
 
-async function request(path, options = {}) {
+async function request(path, options = {}, timeout = TIMEOUT_MS) {
   if (csrf) options = {...options, headers: {...options.headers, 'Habitboard-CSRF': csrf}};
   const response = await fetch(`/api/v1${path}`, {
-    ...options, signal: AbortSignal.timeout(TIMEOUT_MS),
+    ...options, signal: AbortSignal.timeout(timeout),
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new ApiError(response.status, body.error ?? 'unknown');
@@ -93,3 +93,6 @@ export const updateScreen = (id, body) => request(`/admin/screens/${id}`, put(bo
 export const removeScreen = id => request(`/admin/screens/${id}`, {method: 'DELETE'});
 export const saveHousehold = body => request('/admin/household', put(body));
 export const changePassword = body => result(request('/admin/password', put(body)));
+export const importAll = file => result(request('/admin/import', {
+  method: 'POST', headers: {'Content-Type': 'application/json'}, body: file,
+}, 120_000));

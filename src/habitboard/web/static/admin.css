@@ -44,6 +44,7 @@ input[type="checkbox"] { width: 1.4rem; height: 1.4rem; margin: 0; }
 .primary, .secondary { min-height: 3.2rem; padding: .5rem 1.3rem; border-radius: .9rem; font-weight: 700; }
 .primary { flex: 1; }
 .secondary { background: var(--card); }
+.button { display: grid; place-content: center; margin: .8rem 0 1.4rem; text-decoration: none; }
 .danger { color: var(--missed); }
 button:disabled { opacity: .35; cursor: default; }
 

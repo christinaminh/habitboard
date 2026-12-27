@@ -72,6 +72,7 @@ export function problemText(problem) {
     wrong_password: t('wrong_password'),
     too_many_attempts: t('too_many_attempts'),
     login_required: t('login_again'),
+    bad_export: t('bad_export'),
   };
   return texts[problem.code] ?? t('error_save');
 }
