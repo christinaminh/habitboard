@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.api.conftest import PASSWORD, SETUP, Clock
+from tests.unit.test_images import PNG
 
 STRETCH = {"name": "Stretch", "schedule": {"kind": "daily"}, "goal": {"kind": "checkbox"}}
 
@@ -239,3 +240,107 @@ def test_one_encouragement_per_person(admin: TestClient, clock: Clock) -> None:
     assert [p["encouragement"] for h in habits for p in h["people"]].count("small_step") == len(
         board(admin)["people"]
     )
+
+
+def names(client: TestClient) -> list[str]:
+    return [p["name"] for p in board(client)["people"]]
+
+
+def test_adding_changing_and_ordering_people(admin: TestClient, clock: Clock) -> None:
+    add_habit(admin)
+    clock.now += timedelta(days=3)
+
+    kit = admin.post("/api/v1/admin/people", json={"name": "Kit", "color": "#6D3FB0"}).json()
+
+    assert (kit["color"], names(admin)) == ("#6d3fb0", ["Ada", "Bo", "Kit"])
+    # Shared habits apply to someone new from today, so nothing counts as missed.
+    [progress] = [p for p in board(admin)["habits"][0]["people"] if p["person_id"] == kit["id"]]
+    assert "missed" not in str(progress["recent"])
+
+    body = {"name": "Kitty", "color": "#6d3fb0", "avatar": {"kind": "emoji", "value": "\U0001f419"}}
+    assert admin.put(f"/api/v1/admin/people/{kit['id']}", json=body).status_code == 200
+    ids = [p["id"] for p in board(admin)["people"]]
+    assert admin.put("/api/v1/admin/people/order", json={"ids": ids[::-1]}).status_code == 204
+    assert names(admin) == ["Kitty", "Bo", "Ada"]
+
+
+def test_archived_people_keep_their_habits_and_return_without_misses(
+    admin: TestClient, clock: Clock
+) -> None:
+    add_habit(admin, name="Own", owner_id=1)
+    add_habit(admin, name="Shared")
+    screen = admin.post("/api/v1/screens", json={"name": "Hall", "default_person_id": 1}).json()
+    assert screen["default_person_id"] == 1
+
+    assert admin.post("/api/v1/admin/people/1/archive").json()["archived"]
+    assert names(admin) == ["Bo"]
+    assert [h["name"] for h in board(admin)["habits"]] == ["Shared"]
+    assert board(admin)["screens"][0]["default_person_id"] is None
+    assert admin.post("/api/v1/admin/people/2/archive").status_code == 409  # Someone must remain
+
+    clock.now += timedelta(days=5)
+    assert not admin.post("/api/v1/admin/people/1/restore").json()["archived"]
+    habits = board(admin)["habits"]
+    assert [h["name"] for h in habits] == ["Own", "Shared"]
+    recent = [d["status"] for h in habits for d in h["people"][0]["recent"]]
+    assert "missed" not in recent
+
+
+def test_pictures_are_checked_and_removed_when_unused(admin: TestClient) -> None:
+    upload = {"content": PNG, "headers": {"Content-Type": "image/png"}}
+    image = admin.post("/api/v1/admin/images", **upload).json()["id"]  # type: ignore[arg-type]
+    body = {"name": "Ada", "color": "#0f766e", "avatar": {"kind": "image", "value": image}}
+    assert admin.put("/api/v1/admin/people/1", json=body).status_code == 200
+
+    shown = admin.get(f"/avatars/{image}.png")
+    assert (shown.content, shown.headers["Content-Type"]) == (PNG, "image/png")
+
+    assert admin.post("/api/v1/admin/images", content=b"<svg/>").json()["error"] == "bad_image"
+    assert admin.post("/api/v1/admin/images", content=bytes(400_000)).status_code == 400
+
+    body["avatar"] = {"kind": "initial"}
+    admin.put("/api/v1/admin/people/1", json=body)
+    assert admin.get(f"/avatars/{image}.png").status_code == 404
+    body["avatar"] = {"kind": "image", "value": image}
+    assert admin.put("/api/v1/admin/people/1", json=body).status_code == 404
+
+
+def test_changing_and_removing_screens(admin: TestClient) -> None:
+    screen = admin.post("/api/v1/screens", json={"name": "Hall"}).json()
+    url = f"/api/v1/admin/screens/{screen['id']}"
+    body = {"name": "Landing", "default_person_id": 2, "idle_seconds": 30}
+
+    assert admin.put(url, json=body).status_code == 204
+    assert board(admin)["screens"] == [{"id": screen["id"], "slug": "hall", **body}]
+    assert admin.put(url, json={**body, "default_person_id": 99}).status_code == 404
+    assert admin.put(url, json={**body, "idle_seconds": 1}).status_code == 422
+
+    assert admin.delete(url).status_code == 204
+    assert board(admin)["screens"] == []
+    assert admin.delete(url).status_code == 404
+
+
+def test_changing_the_household(admin: TestClient) -> None:
+    body = {**board(admin)["household"], "name": "Cabin", "day_reset": "04:30:00"}
+
+    assert admin.put("/api/v1/admin/household", json=body).status_code == 200
+
+    assert board(admin)["household"] == body
+    assert admin.put("/api/v1/admin/household", json={**body, "time_zone": "x"}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "people"),
+        ("POST", "people"),
+        ("POST", "people/1/archive"),
+        ("POST", "images"),
+        ("PUT", "household"),
+        ("DELETE", "screens/1"),
+    ],
+)
+def test_managing_needs_a_login(admin: TestClient, method: str, path: str) -> None:
+    admin.cookies.clear()
+
+    assert admin.request(method, f"/api/v1/admin/{path}").status_code == 401

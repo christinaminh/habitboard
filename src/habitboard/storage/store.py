@@ -132,24 +132,88 @@ class Store:
         with self._db.write() as db:
             return _add_person(db, person)
 
+    def person(self, person_id: int) -> Person:
+        with self._db.read() as db:
+            return _load_person(db, person_id)
+
     def update_person(self, person: Person) -> None:
-        """Save a person, including archiving or restoring them."""
-        archived_at = moment_to_text(person.archived_at) if person.archived_at else None
+        """Save a person's name, color, avatar and place."""
         with self._db.write() as db:
+            if (
+                person.avatar.kind is AvatarKind.IMAGE
+                and not db.execute(
+                    "SELECT 1 FROM images WHERE id = ?", (person.avatar.value,)
+                ).fetchone()
+            ):
+                raise NotFoundError(f"image {person.avatar.value}")
             cursor = db.execute(
-                "UPDATE people SET name = ?, color = ?, avatar = ?, sort_order = ?, "
-                "archived_at = ? WHERE id = ?",
+                "UPDATE people SET name = ?, color = ?, avatar = ?, sort_order = ? WHERE id = ?",
                 (
                     person.name,
                     person.color,
                     _avatar_json(person.avatar),
                     person.sort_order,
-                    archived_at,
                     person.id,
                 ),
             )
             if cursor.rowcount == 0:
                 raise NotFoundError(f"person {person.id}")
+            db.execute("DELETE FROM images WHERE id NOT IN (SELECT avatar ->> 'value' FROM people)")
+
+    def archive_person(self, person_id: int, at: datetime) -> None:
+        """Take a person off the board, keeping their history. Someone must remain."""
+        with self._db.write() as db:
+            if _load_person(db, person_id).archived_at:
+                return
+            [others] = db.execute(
+                "SELECT COUNT(*) FROM people WHERE archived_at IS NULL AND id != ?", (person_id,)
+            ).fetchone()
+            if not others:
+                raise NotAllowedError("the household needs at least one person")
+            db.execute(
+                "UPDATE people SET archived_at = ? WHERE id = ?", (moment_to_text(at), person_id)
+            )
+            db.execute(
+                "UPDATE screens SET default_person_id = NULL WHERE default_person_id = ?",
+                (person_id,),
+            )
+
+    def restore_person(self, person_id: int, last_day: date, today: date) -> None:
+        """Bring a person back, without counting the days after `last_day` as missed."""
+        with self._db.write() as db:
+            if _load_person(db, person_id).archived_at is None:
+                return
+            db.execute("UPDATE people SET archived_at = NULL WHERE id = ?", (person_id,))
+            if last_day + ONE_DAY >= today:
+                return
+            # Shared habits have one set of rules for everyone, so for those the person starts anew.
+            db.execute(
+                "UPDATE people SET joined_on = ? WHERE id = ?", (today.isoformat(), person_id)
+            )
+            rows = db.execute(
+                "SELECT id FROM habits WHERE owner_id = ? AND archived_on IS NULL", (person_id,)
+            ).fetchall()
+            for row in rows:
+                habit = _load_habit(db, row["id"])
+                if habit.rules[-1].effective_from <= last_day:
+                    _pause(db, habit, last_day, today)
+
+    def order_people(self, person_ids: Iterable[int]) -> None:
+        self._order("people", person_ids)
+
+    # Pictures
+
+    def add_image(self, image_id: str, png: bytes) -> None:
+        with self._db.write() as db:
+            db.execute("INSERT OR IGNORE INTO images (id, png) VALUES (?, ?)", (image_id, png))
+
+    def image(self, image_id: str) -> bytes:
+        with self._db.read() as db:
+            row = db.execute("SELECT png FROM images WHERE id = ?", (image_id,)).fetchone()
+        if row is None:
+            raise NotFoundError(f"image {image_id}")
+        png: bytes = row["png"]
+        return png
 
     # Screens
 
@@ -174,6 +238,25 @@ class Store:
                 (slug, name, default_person_id, idle_seconds),
             )
         return Screen(_new_id(cursor), slug, name, default_person_id, idle_seconds)
+
+    def update_screen(
+        self, screen_id: int, name: str, default_person_id: int | None, idle_seconds: int
+    ) -> None:
+        """Change a screen. Its address stays the same, so the device keeps working."""
+        with self._db.write() as db:
+            if default_person_id is not None:
+                _load_person(db, default_person_id)
+            cursor = db.execute(
+                "UPDATE screens SET name = ?, default_person_id = ?, idle_seconds = ? WHERE id = ?",
+                (name, default_person_id, idle_seconds, screen_id),
+            )
+            if cursor.rowcount == 0:
+                raise NotFoundError(f"screen {screen_id}")
+
+    def remove_screen(self, screen_id: int) -> None:
+        with self._db.write() as db:
+            if db.execute("DELETE FROM screens WHERE id = ?", (screen_id,)).rowcount == 0:
+                raise NotFoundError(f"screen {screen_id}")
 
     # Habits
 

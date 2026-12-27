@@ -47,11 +47,11 @@ def test_people_can_be_archived_and_restored(store: Store) -> None:
     bo = store.add_person("Bo", "#993366", sort_order=1)
     assert store.people() == [bo, ada]
 
-    store.update_person(replace(ada, archived_at=NOW))
+    store.archive_person(ada.id, NOW)
     assert store.people() == [bo]
     assert store.people(include_archived=True) == [bo, replace(ada, archived_at=NOW)]
 
-    store.update_person(ada)
+    store.restore_person(ada.id, NOW.date(), NOW.date())
     assert store.people() == [bo, ada]
 
 
@@ -164,7 +164,7 @@ def test_who_can_complete_what(store: Store) -> None:
         assert store.record(tap(key, shared.id, person.id)).person_id == person.id
     assert store.daily_totals() == {(shared.id, p.id): {TODAY: 1} for p in (ada, bo)}
 
-    store.update_person(replace(ada, archived_at=NOW))
+    store.archive_person(ada.id, NOW)
     with pytest.raises(NotAllowedError):
         store.record(tap("c", personal.id, ada.id))
 

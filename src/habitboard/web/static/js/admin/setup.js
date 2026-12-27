@@ -2,10 +2,8 @@
 import * as api from '../api.js';
 import {h} from '../dom.js';
 import {t} from '../i18n.js';
-import {COLORS, field, form, Problem, submit} from './forms.js';
+import {COLORS, form, newPassword, Problem, submit} from './forms.js';
 import {householdFields} from './household.js';
-
-const MIN_PASSWORD = 8;
 
 export function setup(app) {
   const box = h('div');
@@ -52,25 +50,20 @@ export function setup(app) {
   };
 
   const passwordStep = () => {
-    const input = () => h('input', {
-      type: 'password', autocomplete: 'new-password', required: true, minlength: MIN_PASSWORD, maxlength: 200,
-    });
-    const [first, second] = [input(), input()];
+    const password = newPassword();
     return [
       h('h1', {}, t('setup_password')), h('p', {class: 'muted'}, t('setup_password_hint')),
       form(async () => {
-        if (first.value !== second.value) throw new Problem(t('passwords_differ'));
         const next = await api.setUp({
           household: household.values(),
-          password: first.value,
+          password: password.value(),
           people: people.map((name, index) => ({name: name.trim(), color: COLORS[index % COLORS.length]}))
             .filter(person => person.name),
         });
         location.hash = 'habits';
         await app.signedIn(next);
       },
-      field(t('password'), first, t('password_hint', {count: MIN_PASSWORD})),
-      field(t('password_again'), second),
+      ...password.fields,
       h('div', {class: 'actions'}, back(1), submit(t('finish')))),
     ];
   };

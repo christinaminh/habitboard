@@ -6,6 +6,10 @@ const colors = color => ({'--person': color, '--on-person': textOn(color)});
 
 export function avatar(person) {
   const {kind, value} = person.avatar;
+  if (kind === 'image') {
+    return h('span', {class: 'avatar image', style: colors(person.color), 'aria-hidden': 'true'},
+      h('img', {src: `/avatars/${value}.png`, alt: ''}));
+  }
   const text = kind === 'emoji' ? value : [...person.name][0]?.toUpperCase() ?? '?';
   return h('span', {class: `avatar ${kind}`, style: colors(person.color), 'aria-hidden': 'true'}, text);
 }

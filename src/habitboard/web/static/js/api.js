@@ -73,3 +73,18 @@ export const updateHabit = (id, body) => request(`/admin/habits/${id}`, put(body
 export const orderHabits = ids => request('/admin/habits/order', put({ids}));
 export const archiveHabit = id => request(`/admin/habits/${id}/archive`, {method: 'POST'});
 export const restoreHabit = id => request(`/admin/habits/${id}/restore`, {method: 'POST'});
+
+export const people = () => result(request('/admin/people'));
+export const addPerson = body => request('/admin/people', post(body));
+export const updatePerson = (id, body) => request(`/admin/people/${id}`, put(body));
+export const orderPeople = ids => request('/admin/people/order', put({ids}));
+export const archivePerson = id => request(`/admin/people/${id}/archive`, {method: 'POST'});
+export const restorePerson = id => request(`/admin/people/${id}/restore`, {method: 'POST'});
+export const addImage = png => result(request('/admin/images', {
+  method: 'POST', headers: {'Content-Type': 'image/png'}, body: png,
+}));
+
+export const updateScreen = (id, body) => request(`/admin/screens/${id}`, put(body));
+export const removeScreen = id => request(`/admin/screens/${id}`, {method: 'DELETE'});
+export const saveHousehold = body => request('/admin/household', put(body));
+export const changePassword = body => result(request('/admin/password', put(body)));

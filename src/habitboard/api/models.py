@@ -1,6 +1,6 @@
 """The JSON shapes of the REST API."""
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -33,6 +33,7 @@ class HealthOut(BaseModel):
 class HouseholdOut(BaseModel):
     name: str
     time_zone: str
+    day_reset: time = Field(description="When a new day starts")
     locale: str
     week_start: int = Field(description="First day of the week, where Monday is 0")
 
@@ -292,6 +293,7 @@ class BoardOut(BaseModel):
             household=HouseholdOut(
                 name=household.name,
                 time_zone=household.time_zone.key,
+                day_reset=household.day_reset,
                 locale=household.locale,
                 week_start=household.week_start,
             ),

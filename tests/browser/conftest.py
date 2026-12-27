@@ -62,6 +62,7 @@ def open_screen(browser: Browser) -> Iterator[OpenScreen]:
         context = browser.new_context(viewport={"width": 720, "height": 1280}, has_touch=True)
         contexts.append(context)
         page = context.new_page()
+        page.set_default_timeout(5000)
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(address)
         return page

@@ -1,12 +1,12 @@
 """The JSON shapes of the admin API."""
 
 from datetime import date, time
-from typing import Annotated
+from typing import Annotated, Self
 from zoneinfo import ZoneInfo, available_timezones
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
-from habitboard.api.models import GoalModel, ScheduleModel, goal_out, schedule_out
+from habitboard.api.models import AvatarOut, GoalModel, ScheduleModel, goal_out, schedule_out
 from habitboard.auth import MIN_PASSWORD_LENGTH
 from habitboard.core.habits import (
     Checkbox,
@@ -77,7 +77,18 @@ class HouseholdSettings(In):
 
 class AvatarIn(In):
     kind: AvatarKind = AvatarKind.INITIAL
-    value: str = Field(default="", max_length=64)
+    value: str = Field(default="", max_length=64, description="An emoji, or an uploaded image's ID")
+
+    @model_validator(mode="after")
+    def _needs_a_value(self) -> Self:
+        if self.kind is AvatarKind.INITIAL:
+            self.value = ""
+        elif not self.value:
+            raise ValueError("an emoji or image avatar needs a value")
+        return self
+
+    def to_domain(self) -> Avatar:
+        return Avatar(self.kind, self.value)
 
 
 class PersonIn(In):
@@ -86,8 +97,35 @@ class PersonIn(In):
     avatar: AvatarIn = AvatarIn()
 
     def to_domain(self, person_id: int = 0) -> Person:
-        avatar = Avatar(self.avatar.kind, self.avatar.value)
-        return Person(person_id, self.name, self.color.lower(), avatar)
+        return Person(person_id, self.name, self.color.lower(), self.avatar.to_domain())
+
+
+class AdminPersonOut(BaseModel):
+    id: int
+    name: str
+    color: str
+    avatar: AvatarOut
+    archived: bool
+
+    @classmethod
+    def of(cls, item: Person) -> "AdminPersonOut":
+        return cls(
+            id=item.id,
+            name=item.name,
+            color=item.color,
+            avatar=AvatarOut(kind=item.avatar.kind, value=item.avatar.value),
+            archived=item.archived_at is not None,
+        )
+
+
+class ImageOut(BaseModel):
+    id: str = Field(description="Use as the value of an image avatar. Shown at /avatars/{id}.png")
+
+
+class ScreenEdit(In):
+    name: Name
+    default_person_id: int | None = Field(description="Null to show everyone")
+    idle_seconds: int = Field(ge=10, le=3600, description="When to return to the default view")
 
 
 class SetupIn(In):

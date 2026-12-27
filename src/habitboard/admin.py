@@ -1,12 +1,14 @@
 """Changes that need the admin password. Every one reaches the screens through the board."""
 
+import hashlib
 from collections.abc import Sequence
 from dataclasses import replace
 
 from habitboard.auth import hash_password
 from habitboard.core.habits import Goal, Habit, Rule, Schedule, TimeOfDay, TimesPerWeek
-from habitboard.core.household import Household, Person
+from habitboard.core.household import Avatar, Household, Person
 from habitboard.demo import load_demo
+from habitboard.images import clean_png
 from habitboard.service import BoardService
 from habitboard.storage.store import NotAllowedError, Store
 
@@ -33,6 +35,64 @@ class AdminService:
         else:
             self._store.set_up(household, password_hash, [])
             load_demo(self._store, self._board.now(), household)
+        self._board.changed()
+
+    def save_household(self, household: Household) -> None:
+        self._store.save_household(household)
+        self._board.changed()
+
+    # People
+
+    def people(self) -> list[Person]:
+        return self._store.people(include_archived=True)
+
+    def add_person(self, name: str, color: str, avatar: Avatar) -> Person:
+        order = max((person.sort_order for person in self.people()), default=-1) + 1
+        person = self._store.add_person(name, color, None, order, self._board.today())
+        # Saved in two steps because updating also checks the picture.
+        return self.update_person(person.id, name, color, avatar)
+
+    def update_person(self, person_id: int, name: str, color: str, avatar: Avatar) -> Person:
+        person = replace(self._store.person(person_id), name=name, color=color, avatar=avatar)
+        self._store.update_person(person)
+        self._board.changed()
+        return person
+
+    def archive_person(self, person_id: int) -> Person:
+        """Take a person off the board, keeping their habits and history."""
+        self._store.archive_person(person_id, self._board.now())
+        self._board.changed()
+        return self._store.person(person_id)
+
+    def restore_person(self, person_id: int) -> Person:
+        person = self._store.person(person_id)
+        if person.archived_at:
+            last_day = self._board.household().clock.day_of(person.archived_at)
+            self._store.restore_person(person_id, last_day, self._board.today())
+            self._board.changed()
+        return self._store.person(person_id)
+
+    def order_people(self, person_ids: Sequence[int]) -> None:
+        self._store.order_people(person_ids)
+        self._board.changed()
+
+    def add_image(self, data: bytes) -> str:
+        """Save a picture and return its ID. It is removed again if no person uses it."""
+        png = clean_png(data)
+        image_id = hashlib.sha256(png).hexdigest()[:32]
+        self._store.add_image(image_id, png)
+        return image_id
+
+    # Screens
+
+    def update_screen(
+        self, screen_id: int, name: str, default_person_id: int | None, idle_seconds: int
+    ) -> None:
+        self._store.update_screen(screen_id, name, default_person_id, idle_seconds)
+        self._board.changed()
+
+    def remove_screen(self, screen_id: int) -> None:
+        self._store.remove_screen(screen_id)
         self._board.changed()
 
     # Habits

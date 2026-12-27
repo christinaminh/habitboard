@@ -4,16 +4,22 @@ import socket
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from habitboard.admin import AdminService
 from habitboard.api.admin_models import (
     AdminHabitOut,
+    AdminPersonOut,
     HabitEdit,
     HabitIn,
+    HouseholdSettings,
+    ImageOut,
     OrderIn,
     PasswordChangeIn,
     PasswordIn,
+    PersonIn,
+    ScreenEdit,
     SessionOut,
     SetupIn,
 )
@@ -26,6 +32,7 @@ from habitboard.auth import (
     WrongPasswordError,
     csrf_token,
 )
+from habitboard.images import MAX_BYTES, BadImageError
 
 COOKIE = "habitboard_session"
 CSRF_HEADER = "Habitboard-CSRF"
@@ -110,6 +117,69 @@ def admin_router(admin: AdminService, auth: Auth) -> APIRouter:
         set_cookie(response, token)
         return session(request, token)
 
+    @private.put("/household")
+    def save_household(body: HouseholdSettings) -> HouseholdSettings:
+        """Change the household. A new week start applies to habits added later."""
+        admin.save_household(body.to_domain())
+        return body
+
+    @private.get("/people")
+    def people() -> list[AdminPersonOut]:
+        """Return everyone, including archived people."""
+        return [AdminPersonOut.of(person) for person in admin.people()]
+
+    @private.post("/people", status_code=201)
+    def add_person(body: PersonIn) -> AdminPersonOut:
+        """Add a person. Shared habits apply to them from today."""
+        person = body.to_domain()
+        return AdminPersonOut.of(admin.add_person(person.name, person.color, person.avatar))
+
+    @private.put("/people/order", status_code=204)
+    def order_people(body: OrderIn) -> None:
+        admin.order_people(body.ids)
+
+    @private.put("/people/{person_id}")
+    def update_person(person_id: int, body: PersonIn) -> AdminPersonOut:
+        person = body.to_domain(person_id)
+        return AdminPersonOut.of(
+            admin.update_person(person_id, person.name, person.color, person.avatar)
+        )
+
+    @private.post("/people/{person_id}/archive")
+    def archive_person(person_id: int) -> AdminPersonOut:
+        """Take a person and their habits off the board. Their history is kept."""
+        return AdminPersonOut.of(admin.archive_person(person_id))
+
+    @private.post("/people/{person_id}/restore")
+    def restore_person(person_id: int) -> AdminPersonOut:
+        """Bring back an archived person. The days in between are not counted as missed."""
+        return AdminPersonOut.of(admin.restore_person(person_id))
+
+    @private.post(
+        "/images",
+        status_code=201,
+        responses={400: {"model": ErrorOut, "description": "Not a small PNG"}},
+        openapi_extra={"requestBody": {"content": {"image/png": {}}, "required": True}},
+    )
+    async def add_image(request: Request) -> ImageOut:
+        """Upload a PNG for an avatar, at most 512 pixels wide and high. Metadata is removed."""
+        data = b""
+        async for part in request.stream():
+            data += part
+            if len(data) > MAX_BYTES:
+                raise BadImageError("the picture is too large")
+        return ImageOut(id=await run_in_threadpool(admin.add_image, data))
+
+    @private.put("/screens/{screen_id}", status_code=204)
+    def update_screen(screen_id: int, body: ScreenEdit) -> None:
+        """Change a screen. Its address stays the same."""
+        admin.update_screen(screen_id, body.name, body.default_person_id, body.idle_seconds)
+
+    @private.delete("/screens/{screen_id}", status_code=204)
+    def remove_screen(screen_id: int) -> None:
+        """Remove a screen. A device still using it asks which screen it is."""
+        admin.remove_screen(screen_id)
+
     @private.get("/habits")
     def habits() -> list[AdminHabitOut]:
         """Return every habit, including archived ones."""
@@ -167,6 +237,10 @@ def admin_router(admin: AdminService, auth: Auth) -> APIRouter:
 
 
 def add_auth_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(BadImageError)
+    def bad_image(request: Request, error: Exception) -> JSONResponse:
+        return JSONResponse({"error": "bad_image", "message": str(error)}, 400)
+
     @app.exception_handler(LoginRequiredError)
     def login_required(request: Request, error: Exception) -> JSONResponse:
         return JSONResponse({"error": "login_required", "message": "log in first"}, 401)

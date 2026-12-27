@@ -4,11 +4,14 @@ import {h} from '../dom.js';
 import {loadStrings, setLocale, t} from '../i18n.js';
 import {field, form, submit} from './forms.js';
 import * as habits from './habits.js';
+import * as people from './people.js';
+import * as screens from './screens.js';
+import * as settings from './settings.js';
 import {setup} from './setup.js';
 
 const IDLE_MS = 5 * 60_000;
 const NOTICE_MS = 3000;
-const PAGES = {habits};
+const PAGES = {habits, people, screens, settings};
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');

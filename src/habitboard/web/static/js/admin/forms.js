@@ -93,3 +93,23 @@ export function sortable(items, {open, content, name, onMove}) {
       move(1, t('move_down', {name: name(item)}), '▼'));
   }));
 }
+
+const MIN_PASSWORD = 8;
+
+/** Two fields for choosing a password, and a function that checks and reads them. */
+export function newPassword() {
+  const input = () => h('input', {
+    type: 'password', autocomplete: 'new-password', required: true, minlength: MIN_PASSWORD, maxlength: 200,
+  });
+  const [first, second] = [input(), input()];
+  return {
+    fields: [
+      field(t('password'), first, t('password_hint', {count: MIN_PASSWORD})),
+      field(t('password_again'), second),
+    ],
+    value: () => {
+      if (first.value !== second.value) throw new Problem(t('passwords_differ'));
+      return first.value;
+    },
+  };
+}

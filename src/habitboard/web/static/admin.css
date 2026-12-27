@@ -19,6 +19,7 @@ a { color: inherit; }
   border-radius: .7rem; text-decoration: none; font-weight: 600;
 }
 #nav a[aria-current] { background: var(--person); color: var(--on-person); }
+@media (max-width: 30rem) { #nav { gap: 0; } #nav a { padding: 0 .45rem; font-size: .95rem; } }
 #nav .back { color: var(--muted); }
 
 .field { display: grid; gap: .3rem; margin: 0 0 1.1rem; border: 0; padding: 0; min-width: 0; }
@@ -62,6 +63,10 @@ button:disabled { opacity: .35; cursor: default; }
 .person-row { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; }
 .person-row .avatar { width: 2.6rem; }
 .error { color: var(--missed); font-weight: 600; }
+.preview .avatar { width: 5rem; height: 5rem; margin-bottom: 1rem; font-size: 2.6rem; }
+.swatch { width: 3rem; height: 3rem; border-radius: 50%; }
+.swatch[aria-pressed="true"]::after { content: "✓"; font-weight: 700; }
+input[type="file"] { min-height: 3rem; font: inherit; }
 .address { font-weight: 700; overflow-wrap: anywhere; user-select: all; }
 
 #notice {

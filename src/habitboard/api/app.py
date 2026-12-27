@@ -59,5 +59,5 @@ def create_app(
     app.include_router(admin_router(admin, auth))
     add_error_handlers(app)
     add_auth_error_handlers(app)
-    add_pages(app)
+    add_pages(app, service.store)
     return app
