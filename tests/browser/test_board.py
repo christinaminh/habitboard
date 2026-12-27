@@ -313,7 +313,7 @@ def test_dragging_on_a_persons_page_marks_nothing(url: str, open_screen: OpenScr
 
     expect(page.locator(".habit strong")).to_have_text(["Water", "Read", "Stretch"])
     expect(page.locator(".habit.is-done")).to_have_count(0)
-    page.wait_for_timeout(200)
+    # A tap right after letting go counts.
     card(page, "Read").locator(".habit-main").tap()
     expect(card(page, "Read")).to_have_class(DONE)
 

@@ -119,6 +119,9 @@ export function draggable(list, {handle, ignore, onEnd}) {
 // document: Chromium on a Raspberry Pi ignores one on a list that was just drawn.
 document.addEventListener('touchmove', event => { if (dragged) event.preventDefault(); }, {passive: false});
 
+// A new touch is meant, however soon it comes.
+addEventListener('pointerdown', () => { ignoreClicksUntil = 0; }, {capture: true});
+
 addEventListener('click', event => {
   if (performance.now() > ignoreClicksUntil) return;
   event.preventDefault();
