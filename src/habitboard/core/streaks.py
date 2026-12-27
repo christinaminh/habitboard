@@ -8,7 +8,7 @@ from itertools import pairwise, takewhile
 from typing import NamedTuple
 
 from habitboard.core.days import ONE_DAY
-from habitboard.core.habits import Habit, Rule, TimesPerWeek, Weekdays
+from habitboard.core.habits import Habit, Paused, Rule, TimesPerWeek, Weekdays
 
 Totals = Mapping[date, int]
 
@@ -62,7 +62,7 @@ def periods(habit: Habit, totals: Totals, today: date) -> list[Period]:
         if isinstance(rule.schedule, TimesPerWeek):
             result += _weekly_periods(rule, rule.schedule, end, totals, today)
         else:
-            result += _daily_periods(rule, end, habit.archived_on, totals, today)
+            result += _daily_periods(habit, rule, end, totals, today)
     return result
 
 
@@ -73,7 +73,7 @@ def day_status(habit: Habit, day: date, totals: Totals, today: date) -> DayStatu
         return DayStatus.NOT_DUE
     if _is_done(rule, day, totals):
         return DayStatus.DONE
-    if day == habit.archived_on:
+    if habit.stops_on(day):
         return DayStatus.NOT_DUE
     if isinstance(rule.schedule, TimesPerWeek):
         if day != today:
@@ -143,11 +143,16 @@ def person_streak(habits: Iterable[tuple[Habit, Totals]], today: date) -> Streak
 
 
 def _is_done(rule: Rule, day: date, totals: Totals) -> bool:
-    return totals.get(day, 0) >= rule.goal.target
+    return not isinstance(rule.schedule, Paused) and totals.get(day, 0) >= rule.goal.target
 
 
 def _is_due(rule: Rule, day: date) -> bool:
-    return not isinstance(rule.schedule, Weekdays) or day.weekday() in rule.schedule.days
+    match rule.schedule:
+        case Weekdays(days):
+            return day.weekday() in days
+        case Paused():
+            return False
+    return True
 
 
 def _days(start: date, end: date) -> list[date]:
@@ -173,7 +178,7 @@ def _merge_weekly_changes(rules: Sequence[Rule]) -> list[Rule]:
 
 
 def _daily_periods(
-    rule: Rule, end: date | None, archived_on: date | None, totals: Totals, today: date
+    habit: Habit, rule: Rule, end: date | None, totals: Totals, today: date
 ) -> list[Period]:
     result = []
     for day in _days(rule.effective_from, min(end or today, today)):
@@ -181,7 +186,7 @@ def _daily_periods(
             continue
         if _is_done(rule, day, totals):
             outcome = Outcome.MET
-        elif day == archived_on:
+        elif habit.stops_on(day):
             outcome = Outcome.NEUTRAL
         elif day == today:
             outcome = Outcome.PENDING

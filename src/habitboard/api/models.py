@@ -5,7 +5,17 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from habitboard.core.habits import Checkbox, Completion, Count, Daily, TimesPerWeek, Weekdays
+from habitboard.core.habits import (
+    Checkbox,
+    Completion,
+    Count,
+    Daily,
+    Goal,
+    Paused,
+    Schedule,
+    TimesPerWeek,
+    Weekdays,
+)
 from habitboard.core.household import AvatarKind
 from habitboard.core.screens import Screen
 from habitboard.core.streaks import DayStatus, Streak, Unit
@@ -62,33 +72,57 @@ class PersonOut(BaseModel):
         )
 
 
-class DailyOut(BaseModel):
+class DailyModel(BaseModel):
     kind: Literal["daily"] = "daily"
 
 
-class WeekdaysOut(BaseModel):
+class WeekdaysModel(BaseModel):
     kind: Literal["weekdays"] = "weekdays"
-    days: list[int] = Field(description="Weekdays, where Monday is 0")
+    days: list[Annotated[int, Field(ge=0, le=6)]] = Field(
+        min_length=1, description="Weekdays, where Monday is 0"
+    )
 
 
-class TimesPerWeekOut(BaseModel):
+class TimesPerWeekModel(BaseModel):
     kind: Literal["times_per_week"] = "times_per_week"
-    times: int
+    times: int = Field(ge=1, le=7)
 
 
-class CheckboxOut(BaseModel):
+class CheckboxModel(BaseModel):
     kind: Literal["checkbox"] = "checkbox"
-    target: int = 1
+    target: Literal[1] = 1
 
 
-class CountOut(BaseModel):
+class CountModel(BaseModel):
     kind: Literal["count"] = "count"
-    target: int
-    unit: str
+    target: int = Field(ge=1, le=10_000)
+    unit: str = Field(max_length=30)
 
 
-ScheduleOut = Annotated[DailyOut | WeekdaysOut | TimesPerWeekOut, Field(discriminator="kind")]
-GoalOut = Annotated[CheckboxOut | CountOut, Field(discriminator="kind")]
+ScheduleModel = Annotated[
+    DailyModel | WeekdaysModel | TimesPerWeekModel, Field(discriminator="kind")
+]
+GoalModel = Annotated[CheckboxModel | CountModel, Field(discriminator="kind")]
+
+
+def schedule_out(schedule: Schedule) -> ScheduleModel:
+    match schedule:
+        case Daily():
+            return DailyModel()
+        case Weekdays(days):
+            return WeekdaysModel(days=sorted(days))
+        case TimesPerWeek(times):
+            return TimesPerWeekModel(times=times)
+        case Paused():
+            raise ValueError("a habit is never paused by its newest rule")
+
+
+def goal_out(goal: Goal) -> GoalModel:
+    match goal:
+        case Checkbox():
+            return CheckboxModel()
+        case Count(target, unit):
+            return CountModel(target=target, unit=unit)
 
 
 class CompletionOut(BaseModel):
@@ -151,35 +185,21 @@ class HabitOut(BaseModel):
     owner_id: int | None = Field(
         description="Null for a shared habit, which everyone does themselves"
     )
-    schedule: ScheduleOut
-    goal: GoalOut
+    schedule: ScheduleModel
+    goal: GoalModel
     people: list[ProgressOut] = Field(
         description="Everyone who does it: the owner, or each person if it is shared"
     )
 
     @classmethod
     def of(cls, item: HabitToday) -> "HabitOut":
-        schedule: ScheduleOut
-        match item.rule.schedule:
-            case Daily():
-                schedule = DailyOut()
-            case Weekdays(days):
-                schedule = WeekdaysOut(days=sorted(days))
-            case TimesPerWeek(times):
-                schedule = TimesPerWeekOut(times=times)
-        goal: GoalOut
-        match item.rule.goal:
-            case Checkbox():
-                goal = CheckboxOut()
-            case Count(target, unit):
-                goal = CountOut(target=target, unit=unit)
         return cls(
             id=item.habit.id,
             name=item.habit.name,
             icon=item.habit.icon,
             owner_id=item.habit.owner_id,
-            schedule=schedule,
-            goal=goal,
+            schedule=schedule_out(item.rule.schedule),
+            goal=goal_out(item.rule.goal),
             people=[ProgressOut.of(p) for p in item.people],
         )
 
@@ -245,9 +265,18 @@ class CompletionIn(BaseModel):
     habit_id: int
     person_id: int = Field(description="Who did it")
     amount: int = Field(default=1, ge=1, le=10_000)
-    day: date | None = Field(default=None, description="A habit day from the last 7. Default today")
+    day: date | None = Field(
+        default=None, description="A habit day from the last 7, or any for an admin. Default today"
+    )
 
 
 class ErrorOut(BaseModel):
-    error: Literal["not_found", "not_allowed", "setup_required"]
+    error: Literal[
+        "not_found",
+        "not_allowed",
+        "setup_required",
+        "login_required",
+        "wrong_password",
+        "too_many_attempts",
+    ]
     message: str

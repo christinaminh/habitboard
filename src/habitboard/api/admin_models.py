@@ -1,0 +1,153 @@
+"""The JSON shapes of the admin API."""
+
+from datetime import date, time
+from typing import Annotated
+from zoneinfo import ZoneInfo, available_timezones
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+from habitboard.api.models import GoalModel, ScheduleModel, goal_out, schedule_out
+from habitboard.auth import MIN_PASSWORD_LENGTH
+from habitboard.core.habits import (
+    Checkbox,
+    Count,
+    Daily,
+    Goal,
+    Habit,
+    Schedule,
+    TimesPerWeek,
+    Weekdays,
+)
+from habitboard.core.household import Avatar, AvatarKind, Household, Person
+
+
+def _time_zone(value: str) -> str:
+    if value not in available_timezones():
+        raise ValueError("choose a time zone such as Europe/Berlin")
+    return value
+
+
+Password = Annotated[str, Field(min_length=MIN_PASSWORD_LENGTH, max_length=200)]
+Name = Annotated[str, Field(min_length=1, max_length=40)]
+
+
+class In(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+
+class PasswordIn(BaseModel):
+    # Spaces may be part of a password, so they are kept.
+    password: str = Field(max_length=200)
+
+
+class PasswordChangeIn(BaseModel):
+    current: str = Field(max_length=200)
+    new: Password
+
+
+class SessionOut(BaseModel):
+    needs_setup: bool
+    logged_in: bool
+    csrf_token: str | None = Field(description="Send as Habitboard-CSRF with every admin change")
+    address: str = Field(description="Where other devices on the network can find this page")
+
+
+class HouseholdSettings(In):
+    name: Name
+    time_zone: Annotated[str, AfterValidator(_time_zone)]
+    day_reset: time = Field(default=time(3), description="When a new day starts, such as 03:00")
+    locale: str = Field(default="en-US", pattern=r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$")
+    week_start: int = Field(default=6, ge=0, le=6, description="Where Monday is 0")
+
+    def to_domain(self) -> Household:
+        reset = self.day_reset.replace(second=0, microsecond=0, tzinfo=None)
+        return Household(self.name, ZoneInfo(self.time_zone), reset, self.locale, self.week_start)
+
+    @classmethod
+    def of(cls, item: Household) -> "HouseholdSettings":
+        return cls(
+            name=item.name,
+            time_zone=item.time_zone.key,
+            day_reset=item.day_reset,
+            locale=item.locale,
+            week_start=item.week_start,
+        )
+
+
+class AvatarIn(In):
+    kind: AvatarKind = AvatarKind.INITIAL
+    value: str = Field(default="", max_length=64)
+
+
+class PersonIn(In):
+    name: Name
+    color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+    avatar: AvatarIn = AvatarIn()
+
+    def to_domain(self, person_id: int = 0) -> Person:
+        avatar = Avatar(self.avatar.kind, self.avatar.value)
+        return Person(person_id, self.name, self.color.lower(), avatar)
+
+
+class SetupIn(In):
+    household: HouseholdSettings
+    password: Password
+    people: list[PersonIn] = Field(
+        max_length=20, description="Empty to try it with a made-up household"
+    )
+
+
+class HabitEdit(In):
+    name: Name
+    icon: str = Field(default="", max_length=16)
+    schedule: ScheduleModel
+    goal: GoalModel
+
+    def schedule_in(self) -> Schedule:
+        match self.schedule.kind:
+            case "daily":
+                return Daily()
+            case "weekdays":
+                return Weekdays(frozenset(self.schedule.days))
+            case "times_per_week":
+                return TimesPerWeek(self.schedule.times)
+
+    def goal_in(self) -> Goal:
+        match self.goal.kind:
+            case "checkbox":
+                return Checkbox()
+            case "count":
+                return Count(self.goal.target, self.goal.unit)
+
+
+class HabitIn(HabitEdit):
+    owner_id: int | None = Field(description="Null for a shared habit. This cannot change later")
+
+
+class AdminHabitOut(BaseModel):
+    id: int
+    name: str
+    icon: str
+    owner_id: int | None
+    schedule: ScheduleModel
+    goal: GoalModel
+    started_on: date
+    archived_on: date | None
+
+    @classmethod
+    def of(cls, item: Habit) -> "AdminHabitOut":
+        latest = item.rules[-1]
+        return cls(
+            id=item.id,
+            name=item.name,
+            icon=item.icon,
+            owner_id=item.owner_id,
+            schedule=schedule_out(latest.schedule),
+            goal=goal_out(latest.goal),
+            started_on=item.started_on,
+            archived_on=item.archived_on,
+        )
+
+
+class OrderIn(BaseModel):
+    ids: list[int] = Field(max_length=1000, description="In the order to show them")

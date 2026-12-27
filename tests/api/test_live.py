@@ -81,9 +81,10 @@ def test_screens_agree_after_many_taps_at_once(service: BoardService) -> None:
             thread.join()
 
         for screen in (Screen(one), Screen(two)):
-            while (board := screen.next_board())["habits"][1]["people"][0]["amount"] < 12:
+            # The last tap can arrive one revision early, if the board was built as it was saved.
+            while (board := screen.next_board())["revision"] < service.revision:
                 pass
-            assert board["revision"] == service.revision
+            assert board["habits"][1]["people"][0]["amount"] == 12
 
 
 def test_reconnecting_brings_a_screen_up_to_date(service: BoardService) -> None:

@@ -75,7 +75,7 @@ class BoardService:
     def __init__(
         self, store: Store, now: Callable[[], datetime] = lambda: datetime.now(UTC)
     ) -> None:
-        self._store = store
+        self.store = store
         self._now = now
         # Starting from the time keeps revisions going up after a restart.
         self._revision = time.time_ns() // 1000
@@ -91,8 +91,11 @@ class BoardService:
     def revision(self) -> int:
         return self._revision
 
+    def now(self) -> datetime:
+        return self._now()
+
     def today(self) -> date:
-        return self._household().clock.day_of(self._now())
+        return self.household().clock.day_of(self._now())
 
     def board(self) -> Board:
         """Return today's board, rebuilt only after a change or when the day resets."""
@@ -107,13 +110,13 @@ class BoardService:
             return self._board
 
     def _build(self, revision: int) -> Board:
-        household = self._household()
+        household = self.household()
         today = household.clock.day_of(self._now())
-        people = self._store.people()
-        habits = self._store.habits(include_archived=True)
-        totals = self._store.daily_totals()
+        people = self.store.people()
+        habits = self.store.habits(include_archived=True)
+        totals = self.store.daily_totals()
         taps: dict[tuple[int, int], list[Completion]] = {}
-        for tap in self._store.completions(first=today, last=today):
+        for tap in self.store.completions(first=today, last=today):
             taps.setdefault((tap.habit_id, tap.person_id), []).append(tap)
 
         progress: dict[int, list[Progress]] = {habit.id: [] for habit in habits}
@@ -146,7 +149,7 @@ class BoardService:
             household.clock.start_of(today + timedelta(days=1)),
             summaries,
             shown,
-            self._store.screens(),
+            self.store.screens(),
         )
 
     def complete(
@@ -156,44 +159,47 @@ class BoardService:
         person_id: int,
         amount: int = 1,
         day: date | None = None,
+        *,
+        is_admin: bool = False,
     ) -> Completion:
-        """Mark a habit done, today unless another recent day is given."""
+        """Mark a habit done, today unless another day is given. Older days need an admin."""
         now = self._now()
-        today = self._household().clock.day_of(now)
+        today = self.household().clock.day_of(now)
         day = day or today
-        self._check_editable(day, today)
-        saved = self._store.record(Completion(completion_id, habit_id, person_id, day, now, amount))
-        self._changed()
+        self._check_editable(day, today, is_admin)
+        saved = self.store.record(Completion(completion_id, habit_id, person_id, day, now, amount))
+        self.changed()
         return saved
 
-    def undo(self, completion_id: str) -> Completion:
-        completion = self._store.completion(completion_id)
-        self._check_editable(completion.habit_day, self.today())
-        cancelled = self._store.cancel(completion_id, self._now())
-        self._changed()
+    def undo(self, completion_id: str, *, is_admin: bool = False) -> Completion:
+        completion = self.store.completion(completion_id)
+        self._check_editable(completion.habit_day, self.today(), is_admin)
+        cancelled = self.store.cancel(completion_id, self._now())
+        self.changed()
         return cancelled
 
     def add_screen(self, name: str, default_person_id: int | None) -> Screen:
-        self._household()
-        screen = self._store.add_screen(name, default_person_id)
-        self._changed()
+        self.household()
+        screen = self.store.add_screen(name, default_person_id)
+        self.changed()
         return screen
 
-    def _changed(self) -> None:
+    def changed(self) -> None:
+        """Tell every screen that the household's data changed."""
         with self._lock:
             self._revision += 1
         for listener in self._listeners:
             listener()
 
-    def _household(self) -> Household:
-        household = self._store.household()
+    def household(self) -> Household:
+        household = self.store.household()
         if household is None:
             raise SetupRequiredError
         return household
 
     @staticmethod
-    def _check_editable(day: date, today: date) -> None:
-        if not can_edit(day, today):
+    def _check_editable(day: date, today: date, is_admin: bool) -> None:
+        if not can_edit(day, today, is_admin=is_admin):
             raise NotAllowedError(f"only today and the last {BACKFILL_DAYS} days can be changed")
 
 

@@ -6,8 +6,11 @@ from fastapi import FastAPI
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from habitboard.admin import AdminService
+from habitboard.api.admin_routes import add_auth_error_handlers, admin_router
 from habitboard.api.live import LiveBoard
 from habitboard.api.routes import add_error_handlers, api_router
+from habitboard.auth import Auth
 from habitboard.service import BoardService
 from habitboard.web.pages import add_pages
 
@@ -38,7 +41,11 @@ class HeadersMiddleware:
         await self._app(scope, receive, send_with_headers)
 
 
-def create_app(service: BoardService, live: LiveBoard | None = None) -> FastAPI:
+def create_app(
+    service: BoardService, live: LiveBoard | None = None, auth: Auth | None = None
+) -> FastAPI:
+    auth = auth or Auth(service.store, service.now)
+    admin = AdminService(service.store, service)
     app = FastAPI(
         title="Habitboard",
         version=version("habitboard"),
@@ -48,7 +55,9 @@ def create_app(service: BoardService, live: LiveBoard | None = None) -> FastAPI:
     )
 
     app.add_middleware(HeadersMiddleware)
-    app.include_router(api_router(service, live or LiveBoard(service)))
+    app.include_router(api_router(service, live or LiveBoard(service), auth))
+    app.include_router(admin_router(admin, auth))
     add_error_handlers(app)
+    add_auth_error_handlers(app)
     add_pages(app)
     return app

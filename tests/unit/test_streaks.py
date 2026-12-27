@@ -9,6 +9,7 @@ from habitboard.core.habits import (
     Daily,
     Goal,
     Habit,
+    Paused,
     Rule,
     Schedule,
     TimesPerWeek,
@@ -228,6 +229,31 @@ class TestPeople:
         assert person_streak([], day(0)) == Streak(0, 0, Unit.DAY)
 
 
+class TestPauses:
+    @staticmethod
+    def paused(schedule: Schedule, *, first: int, resumed: int) -> Habit:
+        starts = [(0, schedule), (first, Paused()), (resumed, schedule)]
+        rules = tuple(Rule(day(n), what, Checkbox()) for n, what in starts)
+        return Habit(1, "Stretch", 1, rules)
+
+    def test_streak_continues_after_a_pause(self) -> None:
+        stretch = self.paused(Daily(), first=3, resumed=10)
+
+        assert habit_streak(stretch, done(0, 1, 2, 10, 11), day(11)).current == 5
+        assert day_status(stretch, day(5), {}, day(11)) is DayStatus.NOT_DUE
+
+    def test_last_day_before_a_pause_is_not_missed(self) -> None:
+        stretch = self.paused(Daily(), first=3, resumed=10)
+
+        assert day_status(stretch, day(2), done(0, 1), day(11)) is DayStatus.NOT_DUE
+        assert habit_streak(stretch, done(0, 1, 10), day(10)).current == 3
+
+    def test_part_weeks_around_a_pause_do_not_count_as_missed(self) -> None:
+        run = self.paused(TimesPerWeek(2), first=8, resumed=18)
+
+        assert habit_streak(run, done(0, 1, 21, 22), day(22)).current == 2
+
+
 class TestForPerson:
     ada = Person(1, "Ada", "#336699")
     shared = Habit(1, "Stretch", None, (Rule(day(0), Daily(), Checkbox()),))
@@ -237,6 +263,11 @@ class TestForPerson:
 
         assert personal.for_person(self.ada) is None
         assert self.shared.for_person(self.ada) == self.shared
+
+    def test_personal_habit_keeps_days_before_joining(self) -> None:
+        personal = replace(self.shared, owner_id=1)
+
+        assert personal.for_person(replace(self.ada, joined_on=day(3))) == personal
 
     def test_joining_later_misses_nothing(self) -> None:
         late = self.shared.for_person(replace(self.ada, joined_on=day(3)))

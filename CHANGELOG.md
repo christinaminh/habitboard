@@ -14,5 +14,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - Shared habits, which each person does and tracks themselves.
 - Live updates on every screen, with a notice when a screen loses its connection.
 - Named screens with their own default view.
+- First-run setup in the browser, and a password-protected settings page to add, edit, reorder and
+  archive habits.
 - Settings from a file or environment variables, and a `--demo` mode.
 - A kiosk setup script for Raspberry Pi OS, with a placeholder page that tests touch.

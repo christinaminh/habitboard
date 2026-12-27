@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from habitboard.api.admin_routes import is_admin
 from habitboard.api.live import LiveBoard
 from habitboard.api.models import (
     BoardOut,
@@ -16,6 +17,7 @@ from habitboard.api.models import (
     ScreenIn,
     ScreenOut,
 )
+from habitboard.auth import Auth
 from habitboard.service import BoardService, SetupRequiredError
 from habitboard.storage.store import NotAllowedError, NotFoundError
 
@@ -29,7 +31,7 @@ REVISION_HEADER = "Habitboard-Revision"
 """On a change, the first board revision that includes it."""
 
 
-def api_router(service: BoardService, live: LiveBoard) -> APIRouter:
+def api_router(service: BoardService, live: LiveBoard, auth: Auth) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
 
     @router.get("/health", tags=["system"])
@@ -63,16 +65,23 @@ def api_router(service: BoardService, live: LiveBoard) -> APIRouter:
         return screen
 
     @router.post("/completions", tags=["completions"], responses=ERRORS)
-    def complete(body: CompletionIn, response: Response) -> CompletionOut:
-        """Mark a habit done, or add to a count."""
-        saved = service.complete(body.id, body.habit_id, body.person_id, body.amount, body.day)
+    def complete(body: CompletionIn, request: Request, response: Response) -> CompletionOut:
+        """Mark a habit done, or add to a count. Days older than a week need an admin."""
+        saved = service.complete(
+            body.id,
+            body.habit_id,
+            body.person_id,
+            body.amount,
+            body.day,
+            is_admin=is_admin(auth, request),
+        )
         response.headers[REVISION_HEADER] = str(service.revision)
         return CompletionOut.of(saved)
 
     @router.delete("/completions/{completion_id}", tags=["completions"], responses=ERRORS)
-    def undo(completion_id: str, response: Response) -> CompletionOut:
+    def undo(completion_id: str, request: Request, response: Response) -> CompletionOut:
         """Undo a completion. Repeating it is safe."""
-        cancelled = service.undo(completion_id)
+        cancelled = service.undo(completion_id, is_admin=is_admin(auth, request))
         response.headers[REVISION_HEADER] = str(service.revision)
         return CompletionOut.of(cancelled)
 

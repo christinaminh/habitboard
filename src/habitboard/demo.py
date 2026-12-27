@@ -21,10 +21,12 @@ from habitboard.storage.store import Store
 HISTORY_DAYS = 70
 
 
-def load_demo(store: Store, now: datetime | None = None) -> None:
+def load_demo(
+    store: Store, now: datetime | None = None, household: Household | None = None
+) -> None:
     """Fill an empty store with people, habits and ten weeks of history."""
     now = now or datetime.now(UTC)
-    household = Household("Demo household", ZoneInfo("America/New_York"))
+    household = household or Household("Demo household", ZoneInfo("America/New_York"))
     today = household.clock.day_of(now)
     start = today - timedelta(days=HISTORY_DAYS)
     store.save_household(household)

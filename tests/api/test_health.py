@@ -9,8 +9,11 @@ def test_health_reports_ok(client: TestClient) -> None:
 
 
 def test_openapi_describes_the_api(client: TestClient) -> None:
-    assert set(client.get("/openapi.json").json()["paths"]) == {
+    paths = client.get("/openapi.json").json()["paths"]
+    assert {path for path in paths if not path.startswith("/api/v1/admin/")} == {
         "/api/v1/health",
+        "/api/v1/session",
+        "/api/v1/setup",
         "/api/v1/board",
         "/api/v1/events",
         "/api/v1/screens",

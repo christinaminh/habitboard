@@ -4,8 +4,8 @@ A self-hosted household habit board. Touchscreens in different rooms show the sa
 can tap a habit to mark it done, and every screen updates right away. Shared habits are ones everyone
 does themselves, each with their own check mark.
 
-> **Status: early development.** The board works with demo data, but there is no installer, setup or
-> admin area yet. The first release will be v0.1.0.
+> **Status: early development.** The board works with demo data, but there is no installer yet,
+> and only habits can be managed in the settings. The first release will be v0.1.0.
 
 ## Try the demo
 

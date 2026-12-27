@@ -9,6 +9,7 @@ from habitboard.core.habits import (
     Count,
     Daily,
     Goal,
+    Paused,
     Schedule,
     TimesPerWeek,
     Weekdays,
@@ -23,6 +24,8 @@ def schedule_to_json(schedule: Schedule) -> str:
             data = {"kind": "weekdays", "days": sorted(days)}
         case TimesPerWeek(times, week_start):
             data = {"kind": "times_per_week", "times": times, "week_start": week_start}
+        case Paused():
+            data = {"kind": "paused"}
     return json.dumps(data)
 
 
@@ -35,6 +38,8 @@ def schedule_from_json(text: str) -> Schedule:
             return Weekdays(frozenset(data["days"]))
         case "times_per_week":
             return TimesPerWeek(data["times"], data["week_start"])
+        case "paused":
+            return Paused()
         case kind:
             raise ValueError(f"unknown schedule kind: {kind}")
 

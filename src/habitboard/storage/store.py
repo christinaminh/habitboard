@@ -8,7 +8,8 @@ from dataclasses import replace
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
-from habitboard.core.habits import Checkbox, Completion, Goal, Habit, Rule, Schedule
+from habitboard.core.days import ONE_DAY
+from habitboard.core.habits import Checkbox, Completion, Goal, Habit, Paused, Rule, Schedule
 from habitboard.core.household import Avatar, AvatarKind, Household, Person
 from habitboard.core.screens import Screen, make_slug
 from habitboard.storage.codec import (
@@ -55,17 +56,50 @@ class Store:
 
     def save_household(self, household: Household) -> None:
         with self._db.write() as db:
+            _save_household(db, household)
+
+    def set_up(self, household: Household, password_hash: str, people: Iterable[Person]) -> None:
+        """Save a new household, all or nothing. The IDs of the people are ignored."""
+        with self._db.write() as db:
+            if db.execute("SELECT 1 FROM household").fetchone():
+                raise NotAllowedError("the household is already set up")
+            _save_household(db, household)
+            _save_password(db, password_hash)
+            for order, person in enumerate(people):
+                _add_person(db, replace(person, sort_order=order))
+
+    # Admin login
+
+    def password_hash(self) -> str | None:
+        with self._db.read() as db:
+            row = db.execute("SELECT password_hash FROM admin").fetchone()
+        return row["password_hash"] if row else None
+
+    def save_password_hash(self, password_hash: str) -> None:
+        """Change the password and log everyone out."""
+        with self._db.write() as db:
+            _save_password(db, password_hash)
+            db.execute("DELETE FROM sessions")
+
+    def add_session(self, token_hash: str, now: datetime, expires_at: datetime) -> None:
+        with self._db.write() as db:
+            db.execute("DELETE FROM sessions WHERE expires_at <= ?", (moment_to_text(now),))
             db.execute(
-                "INSERT OR REPLACE INTO household "
-                "(id, name, time_zone, day_reset, locale, week_start) VALUES (1, ?, ?, ?, ?, ?)",
-                (
-                    household.name,
-                    household.time_zone.key,
-                    household.day_reset.isoformat("minutes"),
-                    household.locale,
-                    household.week_start,
-                ),
+                "INSERT INTO sessions (token_hash, expires_at) VALUES (?, ?)",
+                (token_hash, moment_to_text(expires_at)),
             )
+
+    def has_session(self, token_hash: str, now: datetime) -> bool:
+        with self._db.read() as db:
+            row = db.execute(
+                "SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at > ?",
+                (token_hash, moment_to_text(now)),
+            ).fetchone()
+        return row is not None
+
+    def remove_session(self, token_hash: str) -> None:
+        with self._db.write() as db:
+            db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
 
     # People
 
@@ -85,20 +119,9 @@ class Store:
         sort_order: int = 0,
         joined_on: date | None = None,
     ) -> Person:
-        avatar = avatar or Avatar()
+        person = Person(0, name, color, avatar or Avatar(), sort_order, joined_on=joined_on)
         with self._db.write() as db:
-            cursor = db.execute(
-                "INSERT INTO people (name, color, avatar, sort_order, joined_on) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (
-                    name,
-                    color,
-                    _avatar_json(avatar),
-                    sort_order,
-                    joined_on.isoformat() if joined_on else None,
-                ),
-            )
-        return Person(_new_id(cursor), name, color, avatar, sort_order, joined_on=joined_on)
+            return _add_person(db, person)
 
     def update_person(self, person: Person) -> None:
         """Save a person, including archiving or restoring them."""
@@ -205,10 +228,33 @@ class Store:
         """Change the schedule or goal from today on, leaving earlier days as they were."""
         with self._db.write() as db:
             habit = _load_habit(db, habit_id)
+            if habit.archived_on:
+                raise NotAllowedError("the habit is archived")
             if habit.rules[-1].effective_from > today:
                 raise NotAllowedError("the habit has a later rule")
             _save_rule(db, habit_id, Rule(today, schedule, goal))
             return _load_habit(db, habit_id)
+
+    def restore_habit(self, habit_id: int, today: date) -> Habit:
+        """Bring back an archived habit, pausing it for the days in between."""
+        with self._db.write() as db:
+            habit = _load_habit(db, habit_id)
+            if habit.archived_on is None:
+                return habit
+            db.execute("UPDATE habits SET archived_on = NULL WHERE id = ?", (habit_id,))
+            _pause(db, habit, habit.archived_on, today)
+            return _load_habit(db, habit_id)
+
+    def order_habits(self, habit_ids: Iterable[int]) -> None:
+        """Save the order of habits. Any left out keep their place number."""
+        self._order("habits", habit_ids)
+
+    def _order(self, table: str, ids: Iterable[int]) -> None:
+        with self._db.write() as db:
+            db.executemany(
+                f"UPDATE {table} SET sort_order = ? WHERE id = ?",
+                [(order, item) for order, item in enumerate(ids)],
+            )
 
     # Completions
 
@@ -343,6 +389,47 @@ def _save_rule(db: sqlite3.Connection, habit_id: int, rule: Rule) -> None:
             goal_to_json(rule.goal),
         ),
     )
+
+
+def _pause(db: sqlite3.Connection, habit: Habit, last_day: date, today: date) -> None:
+    """Pause a habit after its last day, and resume it today with the same schedule and goal."""
+    first = last_day + ONE_DAY
+    if first < today:
+        latest = habit.rules[-1]
+        _save_rule(db, habit.id, Rule(first, Paused(), latest.goal))
+        _save_rule(db, habit.id, Rule(today, latest.schedule, latest.goal))
+
+
+def _save_household(db: sqlite3.Connection, household: Household) -> None:
+    db.execute(
+        "INSERT OR REPLACE INTO household "
+        "(id, name, time_zone, day_reset, locale, week_start) VALUES (1, ?, ?, ?, ?, ?)",
+        (
+            household.name,
+            household.time_zone.key,
+            household.day_reset.isoformat("minutes"),
+            household.locale,
+            household.week_start,
+        ),
+    )
+
+
+def _save_password(db: sqlite3.Connection, password_hash: str) -> None:
+    db.execute("INSERT OR REPLACE INTO admin (id, password_hash) VALUES (1, ?)", (password_hash,))
+
+
+def _add_person(db: sqlite3.Connection, person: Person) -> Person:
+    cursor = db.execute(
+        "INSERT INTO people (name, color, avatar, sort_order, joined_on) VALUES (?, ?, ?, ?, ?)",
+        (
+            person.name,
+            person.color,
+            _avatar_json(person.avatar),
+            person.sort_order,
+            person.joined_on.isoformat() if person.joined_on else None,
+        ),
+    )
+    return replace(person, id=_new_id(cursor))
 
 
 def _avatar_json(avatar: Avatar) -> str:

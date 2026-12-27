@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,6 +24,24 @@ def clock() -> Clock:
     return Clock()
 
 
+PASSWORD = "a long password"
+
+SETUP: dict[str, Any] = {
+    "household": {"name": "Home", "time_zone": "Europe/London", "week_start": 0},
+    "password": PASSWORD,
+    "people": [{"name": "Ada", "color": "#0F766E"}, {"name": "Bo", "color": "#b4451f"}],
+}
+
+
 @pytest.fixture
 def client(store: Store, clock: Clock) -> TestClient:
     return TestClient(create_app(BoardService(store, clock)))
+
+
+@pytest.fixture
+def admin(client: TestClient) -> TestClient:
+    """A newly set up household of Ada (1) and Bo (2), logged in."""
+    session = client.post("/api/v1/setup", json=SETUP)
+    assert session.status_code == 201, session.text
+    client.headers["Habitboard-CSRF"] = session.json()["csrf_token"]
+    return client

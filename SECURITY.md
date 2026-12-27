@@ -12,4 +12,8 @@ This is a volunteer project, so response times are best effort. Fixes go into th
 
 - Habitboard is made for a trusted home network and must not be exposed to the internet.
 - Anyone on the network can view the board and mark habits. This is intentional.
-- The admin area will require a password.
+- The settings page needs the admin password chosen during setup. It is stored as a salted scrypt
+  hash, wrong guesses are limited, and changes need a token that other websites cannot read.
+- The first person to open a new install can set it up, so do that right after installing.
+- By default the connection is plain HTTP, so someone who can already read your network traffic could
+  see the password. Use one that you do not use anywhere else.

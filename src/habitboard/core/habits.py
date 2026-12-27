@@ -46,7 +46,12 @@ class TimesPerWeek:
         return day - timedelta(days=(day.weekday() - self.week_start) % 7)
 
 
-Schedule = Daily | Weekdays | TimesPerWeek
+@dataclass(frozen=True)
+class Paused:
+    """Never due, such as while a habit was archived. A pause does not break a streak."""
+
+
+Schedule = Daily | Weekdays | TimesPerWeek | Paused
 
 
 @dataclass(frozen=True)
@@ -116,7 +121,7 @@ class Habit:
         if self.owner_id not in (None, person.id):
             return None
         joined = person.joined_on
-        if joined is None or joined <= self.started_on:
+        if self.owner_id is not None or joined is None or joined <= self.started_on:
             return self
         first = self.rule_on(joined)
         if first is None:
@@ -130,6 +135,14 @@ class Habit:
 
     def is_active_on(self, day: date) -> bool:
         return self.started_on <= day and (self.archived_on is None or day <= self.archived_on)
+
+    def stops_on(self, day: date) -> bool:
+        """Whether this is the last day before the habit was archived or paused."""
+        next_day = day + timedelta(days=1)
+        return day == self.archived_on or any(
+            rule.effective_from == next_day and isinstance(rule.schedule, Paused)
+            for rule in self.rules
+        )
 
     def rule_on(self, day: date) -> Rule | None:
         """Return the rule in force on a day, or None if the habit was not active."""
