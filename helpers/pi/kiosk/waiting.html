@@ -16,6 +16,7 @@
 <script>
   // Opens the board as soon as the server answers, so a kiosk can start before the server.
   const address = new URL(new URLSearchParams(location.search).get('url'));
+  address.searchParams.set('keyboard', 'on'); // A kiosk has no other keyboard.
   document.getElementById('host').textContent = address.host;
   async function look() {
     try {

@@ -2,8 +2,10 @@
 
 import socket
 from contextlib import suppress
+from io import BytesIO
 from typing import Any
 
+import segno
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
@@ -99,6 +101,14 @@ def admin_router(admin: AdminService, auth: Auth, backups: Backups | None) -> AP
     def get_session(request: Request) -> SessionOut:
         """Say whether setup or a login is needed."""
         return session(request, request.cookies.get(COOKIE))
+
+    @public.get("/setup/qr.svg", response_class=Response)
+    def setup_code(request: Request) -> Response:
+        """A QR code of this page's address, to go on with setup on a phone."""
+        image = BytesIO()
+        code = segno.make_qr(_address(request), error="m")
+        code.save(image, kind="svg", xmldecl=False, border=4, light="#fff", omitsize=True)
+        return Response(image.getvalue(), media_type="image/svg+xml")
 
     @public.post("/setup", status_code=201, responses={409: ERRORS[409]})
     def set_up(body: SetupIn, request: Request, response: Response) -> SessionOut:

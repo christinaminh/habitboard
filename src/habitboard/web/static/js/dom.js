@@ -12,6 +12,12 @@ export function h(tag, props = {}, ...children) {
   return el;
 }
 
+/** A screen's name from its address, such as "Living room" from living-room. */
+export function screenName(slug) {
+  const name = decodeURIComponent(slug).replaceAll('-', ' ');
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 const SVG = 'http://www.w3.org/2000/svg';
 
 function svg(tag, attributes, ...children) {

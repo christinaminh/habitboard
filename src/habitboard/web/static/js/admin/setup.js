@@ -1,11 +1,13 @@
 /** First-run setup: the household, its people, and the admin password. */
 import * as api from '../api.js';
-import {h} from '../dom.js';
+import {h, screenName} from '../dom.js';
 import {t} from '../i18n.js';
 import {COLORS, form, newPassword, Problem, submit} from './forms.js';
 import {householdFields} from './household.js';
 
-export function setup(app) {
+/** `board` is where to go afterwards, if this is a wall screen. */
+export function setup(app, board) {
+  const [, slug] = board.match(/^\/screen\/(.+)$/) ?? [];
   const box = h('div');
   const household = householdFields();
   const people = ['', ''];
@@ -60,6 +62,11 @@ export function setup(app) {
           people: people.map((name, index) => ({name: name.trim(), color: COLORS[index % COLORS.length]}))
             .filter(person => person.name),
         });
+        if (slug) {
+          await api.addScreen({name: screenName(slug)}).catch(() => {}); // The board asks if this fails.
+          location.assign(board);
+          return;
+        }
         location.hash = 'habits';
         await app.signedIn(next);
       },

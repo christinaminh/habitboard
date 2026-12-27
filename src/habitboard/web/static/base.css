@@ -37,4 +37,20 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .chip[aria-pressed="true"] { box-shadow: inset 0 0 0 .18rem var(--ink); }
 .primary { background: var(--person); color: var(--on-person); }
 
+.button { display: grid; place-content: center; text-decoration: none; }
+
+/* The keyboard on wall screens */
+#keyboard {
+  position: fixed; inset: auto 0 0; z-index: 50; display: grid; gap: .35rem;
+  padding: .6rem .4rem max(.6rem, env(safe-area-inset-bottom));
+  background: light-dark(#c9d2db, #0b1016); border-top: .08rem solid var(--line);
+  user-select: none; -webkit-user-select: none; touch-action: none;
+}
+#keyboard > div { display: flex; justify-content: center; gap: .3rem; max-width: 46rem; width: 100%; margin: 0 auto; }
+#keyboard button {
+  flex: var(--wide) 1 0; max-width: calc(var(--wide) * 4.6rem); min-width: 0; min-height: 3.1rem; padding: 0;
+  border-radius: .6rem; background: var(--card); color: var(--ink); font-size: 1.2rem; font-weight: 500;
+}
+#keyboard button:active, #keyboard button[aria-pressed="true"] { background: var(--person); color: var(--on-person); }
+
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

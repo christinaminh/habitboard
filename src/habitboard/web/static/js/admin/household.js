@@ -9,7 +9,9 @@ const LOCALES = ['en-US', 'en-GB', 'en-CA', 'en-AU', 'de-DE', 'es-ES', 'fr-FR', 
 export function householdFields(household) {
   const zones = Intl.supportedValuesOf('timeZone');
   const zone = household?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const locale = household?.locale ?? navigator.language;
+  // A Raspberry Pi says British English unless someone changed it.
+  const language = navigator.language === 'en-GB' && zone.startsWith('America/') ? 'en-US' : navigator.language;
+  const locale = household?.locale ?? language;
   const locales = [...new Set([locale, ...LOCALES])];
   const example = tag => new Intl.DateTimeFormat(tag, {
     day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'UTC',

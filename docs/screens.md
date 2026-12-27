@@ -6,6 +6,17 @@ Any device with a modern browser can show the board: open the server's address o
 Under **Settings → Screens**, each screen has its own name, what it usually shows, how soon it goes
 back to that after a touch, and what it does at night.
 
+A screen that was already open during setup adds itself, named after its address: `/screen/kitchen`
+becomes Kitchen.
+
+## Typing on a wall screen
+
+A Raspberry Pi kiosk shows its own keyboard when you touch a text field. For another touchscreen without
+one, open the board on it once with `?keyboard=on` at the end of the address. `?keyboard=off` turns it
+off again. Phones and tablets use their own keyboard.
+
+A wall screen that was logged in to the settings logs out when nobody touches it for a while.
+
 ## Night
 
 | Setting | What happens |

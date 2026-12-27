@@ -109,6 +109,8 @@ export function newPassword() {
       field(t('password_again'), second),
     ],
     value: () => {
+      // The browser does not check this for text from the keyboard on the screen.
+      if (first.value.length < MIN_PASSWORD) throw new Problem(t('password_hint', {count: MIN_PASSWORD}));
       if (first.value !== second.value) throw new Problem(t('passwords_differ'));
       return first.value;
     },

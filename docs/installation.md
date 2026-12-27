@@ -12,7 +12,8 @@ or Ubuntu 24.04. A Raspberry Pi 4 or 5 can run it next to other services.
 curl -fsSL https://github.com/christinaminh/habitboard/releases/latest/download/install.sh | sh
 ```
 
-Then open the address it shows, and set up your household right away: the first person to open a new
+Then set up your household right away. Start on a wall screen, scan the code it shows with a phone, or
+open the address the installer shows: the first person to open a new
 install chooses the admin password.
 
 - Run it as your normal user, not with `sudo`. It only asks for your password if Python's `venv`

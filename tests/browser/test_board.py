@@ -116,7 +116,7 @@ def test_phone_does_not_need_a_screen(url: str, open_screen: OpenScreen) -> None
 def test_unknown_screen_can_be_added(url: str, open_screen: OpenScreen) -> None:
     page = open_screen(f"{url}/screen/play-room")
 
-    expect(page.get_by_label("Screen name")).to_have_value("play room")
+    expect(page.get_by_label("Screen name")).to_have_value("Play room")
     page.get_by_role("button", name="Add this screen").tap()
 
     expect(cell(page, "Read", "Ada")).to_be_visible()

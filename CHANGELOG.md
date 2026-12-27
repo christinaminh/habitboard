@@ -16,6 +16,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - Named screens with their own default view.
 - First-run setup in the browser, and a password-protected settings page to add, edit, reorder and
   archive habits.
+- Setup on a wall screen with its own keyboard, or on a phone with a QR code.
 - Night mode for each screen: dimmed or off, with wake on touch. On a Raspberry Pi the backlight follows.
 - A notice when a screen loses its connection, and kiosks that wait for the server.
 - An installer that runs the server as a systemd service without root, and goes back to the old version

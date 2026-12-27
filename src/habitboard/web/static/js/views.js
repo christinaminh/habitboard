@@ -1,5 +1,5 @@
 /** Builds the page from the board's state. Every tap goes back through `actions`. */
-import {check, h, ring, textOn} from './dom.js';
+import {check, h, ring, screenName, textOn} from './dom.js';
 import {formatDay, formatTime, t} from './i18n.js';
 
 export const colors = color => ({'--person': color, '--on-person': textOn(color)});
@@ -46,11 +46,12 @@ export function overview(board, screen, actions) {
         title && h('h3', {}, title), ...habits.map(habit => boardRow(habit, board, actions)),
       ]),
       rows.length ? null
-        : h('p', {class: 'muted'}, board.habits.length ? t('nothing_due') : t('no_habits_board'))),
+        : h('p', {class: 'muted'}, board.habits.length ? t('nothing_due') : t('no_habits'))),
+    board.habits.length ? null : h('a', {class: 'primary button', href: adminAddress('#habits/new')}, t('add_habit')),
     suggestion(board, actions),
     h('button', {class: 'plain', 'data-key': 'change-screen', onclick: actions.chooseScreen},
       screen ? t('this_screen', {name: screen.name}) : t('no_screen')),
-    h('a', {class: 'plain', href: `/admin?from=${encodeURIComponent(location.pathname)}`}, t('settings')),
+    h('a', {class: 'plain', href: adminAddress()}, t('settings')),
   ];
 }
 
@@ -192,7 +193,7 @@ export function chooser(board, slug, actions) {
   const name = h('input', {
     id: 'screen-name', maxlength: 40, autocomplete: 'off', placeholder: t('screen_name'),
     'aria-label': t('screen_name'),
-    value: slug ? decodeURIComponent(slug).replaceAll('-', ' ') : '',
+    value: slug ? screenName(slug) : '',
   });
   const rooms = t('rooms').split('|').filter(room => !taken.has(room));
   const views = [{id: null, label: t('everyone')},
@@ -257,10 +258,16 @@ export function personView(board, person, actions) {
   ];
 }
 
+/** The settings, which lead back to this board. */
+function adminAddress(page = '') {
+  return `/admin?from=${encodeURIComponent(location.pathname)}${page}`;
+}
+
 export function welcome(address) {
-  return [h('div', {class: 'message'}, h('h2', {}, t('setup_title')), h('p', {}, t('setup_text')),
-    h('p', {}, h('strong', {}, address)),
-    h('a', {class: 'plain', href: '/admin'}, t('setup_here')))];
+  return [h('div', {class: 'message welcome'}, h('h2', {}, t('setup_title')), h('p', {}, t('setup_text')),
+    h('a', {class: 'primary button', href: adminAddress()}, t('setup_here')),
+    h('div', {class: 'other-device'}, h('p', {}, t('setup_phone')),
+      h('img', {src: '/api/v1/setup/qr.svg', alt: t('setup_code')}), h('p', {class: 'muted'}, address)))];
 }
 
 export function message(title, text) {

@@ -1,5 +1,6 @@
 import * as api from './api.js';
-import {h} from './dom.js';
+import './keyboard.js';
+import {h, screenName} from './dom.js';
 import * as history from './history.js';
 import {askReasons} from './reasons.js';
 import {formatTime, loadStrings, setLocale, t} from './i18n.js';
@@ -25,6 +26,7 @@ let needsSetup = false;
 let address = '';
 let online = true;
 let offlineTimer;
+let loggedIn = false;
 let choosing = false;
 let saving = 0;
 let idleTimer;
@@ -93,6 +95,7 @@ function showLatest() {
 }
 
 function receive(next) {
+  const isNewHousehold = needsSetup && next !== null;
   needsSetup = next === null;
   if (next === null) {
     board = latest = null;
@@ -101,6 +104,8 @@ function receive(next) {
   } else if (!latest || next.revision >= latest.revision) {
     latest = next;
     showLatest();
+    // This screen was waiting for the setup, and its address says which one it is.
+    if (isNewHousehold && slug && !screen()) actions.addScreen(screenName(slug), null);
   }
 }
 
@@ -282,7 +287,7 @@ function needsChooser() {
   return slug ? !screen() : localStorage.getItem(SCREEN_KEY) === null;
 }
 
-/** After a while without a touch, a named screen returns to its default view. */
+/** After a while without a touch, a named screen returns to its default view and logs out. */
 function restartIdleTimer() {
   clearTimeout(idleTimer);
   if (!screen()) return;
@@ -291,6 +296,11 @@ function restartIdleTimer() {
     if (location.hash) globalThis.history.replaceState(null, '', location.pathname);
     el('main').scrollTop = 0;
     render();
+    if (loggedIn) {
+      loggedIn = false;
+      api.logout().catch(() => {});
+      api.setCsrf(null);
+    }
   }, screen().idle_seconds * 1000);
 }
 
@@ -300,7 +310,10 @@ if (!slug && location.pathname === '/' && remembered && remembered !== NO_SCREEN
 }
 await loadStrings();
 // Someone logged in may also change days older than a week.
-api.session().then(session => { api.setCsrf(session.csrf_token); }, () => {});
+api.session().then(session => {
+  loggedIn = session.logged_in;
+  api.setCsrf(session.csrf_token);
+}, () => {});
 render();
 connect({
   onBoard: next => {

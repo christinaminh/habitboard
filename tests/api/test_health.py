@@ -14,6 +14,7 @@ def test_openapi_describes_the_api(client: TestClient) -> None:
         "/api/v1/health",
         "/api/v1/session",
         "/api/v1/setup",
+        "/api/v1/setup/qr.svg",
         "/api/v1/board",
         "/api/v1/events",
         "/api/v1/screens",

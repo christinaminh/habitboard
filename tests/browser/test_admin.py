@@ -50,8 +50,8 @@ def test_setup_then_first_habit(empty: BoardService, open_screen: OpenScreen) ->
         page.get_by_role("button", name="Save").tap()
 
         expect(page.locator(".item", has_text="Drink water")).to_contain_text("6 glasses")
-        expect(screen.get_by_role("heading", name="Which screen is this?")).to_be_visible()
-        screen.get_by_role("button", name="Add this screen").tap()
+        # The waiting screen joined by itself, named after its address.
+        expect(screen.get_by_text("This is the Kitchen screen")).to_be_visible()
         expect(screen.locator(".cell")).to_have_count(2)
 
 
@@ -175,3 +175,91 @@ def test_backups_in_the_settings(
         expect(page.get_by_text("Last backup:")).to_be_visible()
         expect(page.get_by_text("The last backup did not work")).to_have_count(0)
         page.screenshot(path=tmp_path / "settings.png", full_page=True)
+
+
+def type_on_screen(page: Page, text: str) -> None:
+    for letter in text:
+        name = "Space" if letter == " " else letter
+        page.locator("#keyboard").get_by_role("button", name=name, exact=True).tap()
+
+
+def test_setup_on_a_wall_screen_without_a_keyboard(
+    empty: BoardService, open_screen: OpenScreen
+) -> None:
+    with running(empty) as url:
+        page = open_screen(f"{url}/screen/living-room?keyboard=on")
+        expect(page).to_have_url(f"{url}/screen/living-room")
+        code = page.get_by_role("img", name="QR code")
+        assert code.evaluate("image => image.decode().then(() => image.naturalWidth)") > 0
+        keyboard = page.locator("#keyboard")
+
+        page.get_by_role("link", name="Set up Habitboard").tap()
+        page.get_by_label("Household name").tap()
+        type_on_screen(page, "Home")
+        expect(page.get_by_label("Household name")).to_have_value("Home")
+        keyboard.get_by_role("button", name="Done").tap()
+        expect(keyboard).to_be_hidden()
+        page.get_by_role("button", name="Next").tap()
+
+        page.get_by_label("Person 1").tap()
+        type_on_screen(page, "Adaa")
+        keyboard.get_by_role("button", name="Delete").tap()
+        keyboard.get_by_role("button", name="Next").tap()
+        keyboard.get_by_role("button", name="áü").tap()
+        type_on_screen(page, "Ö")
+        expect(page.get_by_label("Person 2")).to_have_value("Ö")
+        # Straight to the next step, with the keyboard still open.
+        page.locator("form > .actions").get_by_role("button", name="Next").tap()
+        expect(page.get_by_text("Step 3 of 3")).to_be_visible()
+        expect(keyboard).to_be_hidden()
+
+        first, second = page.locator("input").nth(0), page.locator("input").nth(1)
+        first.tap()
+        type_on_screen(page, "short")
+        second.tap()
+        type_on_screen(page, "short")
+        keyboard.get_by_role("button", name="Done").tap()
+        page.get_by_role("button", name="Finish").tap()
+        expect(page.get_by_role("alert")).to_have_text("At least 8 characters")
+        for field in (first, second):
+            field.tap()
+            type_on_screen(page, "er one")
+        keyboard.get_by_role("button", name="Show").tap()
+        expect(second).to_have_value("shorter one")
+        expect(second).to_have_attribute("type", "text")
+        keyboard.get_by_role("button", name="Done").tap()
+        expect(second).to_have_attribute("type", "password")
+        page.get_by_role("button", name="Finish").tap()
+
+        expect(page).to_have_url(f"{url}/screen/living-room")
+        expect(page.get_by_text("This is the Living room screen")).to_be_visible()
+        assert [person.name for person in empty.store.people()] == ["Ada", "Ö"]
+
+        page.get_by_role("link", name="Add a habit").tap()
+        page.get_by_label("Name", exact=True).tap()
+        type_on_screen(page, "Read")
+        keyboard.get_by_role("button", name="Next").tap()
+        expect(page.get_by_role("link", name="Social Science & Medicine")).to_be_visible()
+
+
+def test_a_wall_screen_logs_out_when_left_alone(
+    service: BoardService, url: str, open_screen: OpenScreen
+) -> None:
+    service.store.save_password_hash(hash_password(PASSWORD))
+    page = open_screen(f"{url}/admin?from=/screen/bedroom")
+    log_in(page)
+    page.get_by_role("link", name="Board").tap()
+    expect(page).to_have_url(f"{url}/screen/bedroom")
+    page.wait_for_timeout(1500)  # This screen is idle after a second.
+
+    page.goto(f"{url}/admin")
+
+    expect(page.get_by_role("button", name="Log in")).to_be_visible()
+
+
+def test_no_keyboard_where_nobody_asked_for_one(url: str, open_screen: OpenScreen) -> None:
+    page = open_screen(url)
+
+    page.get_by_label("Screen name").tap()
+
+    expect(page.locator("#keyboard")).to_have_count(0)

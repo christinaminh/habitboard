@@ -424,3 +424,10 @@ def test_export_and_import(admin: TestClient) -> None:
     assert [h["name"] for h in board(admin)["habits"]] == ["Stretch"]
     assert admin.get("/api/v1/admin/habits").status_code == 200  # Still logged in
     assert admin.post("/api/v1/admin/import", content=b"{}").json()["error"] == "bad_export"
+
+
+def test_qr_code_for_setup_on_a_phone(client: TestClient) -> None:
+    response = client.get("/api/v1/setup/qr.svg")
+
+    assert response.headers["content-type"] == "image/svg+xml"
+    assert response.text.startswith("<svg")

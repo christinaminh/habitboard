@@ -1,5 +1,6 @@
 /** The admin page: setup on a new install, then login, then settings. */
 import * as api from '../api.js';
+import '../keyboard.js';
 import {h} from '../dom.js';
 import {loadStrings, setLocale, t} from '../i18n.js';
 import {field, form, submit} from './forms.js';
@@ -48,7 +49,7 @@ const app = {
 async function show() {
   const turn = shown += 1;
   let content;
-  if (session.needs_setup) content = setup(app);
+  if (session.needs_setup) content = setup(app, board);
   else if (!session.logged_in) content = loginPage();
   else {
     const [name, argument] = location.hash.slice(1).split('/');
