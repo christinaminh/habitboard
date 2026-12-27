@@ -23,7 +23,8 @@ class Home:
         self.water = store.add_habit(
             "Water", self.ada, Rule(START, Daily(), Count(3, "glasses"))
         ).id
-        self.plants = store.add_habit("Plants", None, Rule(START, TimesPerWeek(2), Checkbox())).id
+        self.read = store.add_habit("Read", None, Rule(START, Daily(), Checkbox())).id
+        self.run = store.add_habit("Run", None, Rule(START, TimesPerWeek(2), Checkbox())).id
 
 
 @pytest.fixture
@@ -45,6 +46,12 @@ def habit(client: TestClient, habit_id: int) -> dict[str, Any]:
     return found
 
 
+def progress(client: TestClient, habit_id: int, person_id: int) -> dict[str, Any]:
+    people = habit(client, habit_id)["people"]
+    found: dict[str, Any] = next(p for p in people if p["person_id"] == person_id)
+    return found
+
+
 def person(client: TestClient, person_id: int) -> dict[str, Any]:
     board: dict[str, Any] = client.get("/api/v1/board").json()
     found: dict[str, Any] = next(p for p in board["people"] if p["id"] == person_id)
@@ -60,36 +67,70 @@ def test_board_before_setup(client: TestClient) -> None:
 
 def test_tap_and_undo(client: TestClient, home: Home) -> None:
     done = tap(client, "a", home.stretch, home.ada)
-    assert habit(client, home.stretch)["status"] == "done"
-    assert (person(client, home.ada)["done_today"], person(client, home.ada)["due_today"]) == (1, 2)
+    assert progress(client, home.stretch, home.ada)["status"] == "done"
+    assert (person(client, home.ada)["done_today"], person(client, home.ada)["due_today"]) == (1, 3)
 
     for _ in range(2):
         response = client.delete(f"/api/v1/completions/{done['id']}")
         assert response.status_code == 200
         assert response.json()["cancelled_at"]
-    assert habit(client, home.stretch)["status"] == "pending"
+    assert progress(client, home.stretch, home.ada)["status"] == "pending"
 
 
 def test_count_adds_up(client: TestClient, home: Home) -> None:
     tap(client, "a", home.water, home.ada)
     tap(client, "b", home.water, home.ada)
-    assert (habit(client, home.water)["amount"], habit(client, home.water)["status"]) == (
+    assert (
+        progress(client, home.water, home.ada)["amount"],
+        progress(client, home.water, home.ada)["status"],
+    ) == (
         2,
         "pending",
     )
 
     tap(client, "c", home.water, home.ada)
-    assert habit(client, home.water)["status"] == "done"
+    assert progress(client, home.water, home.ada)["status"] == "done"
 
 
-def test_shared_habit_records_who_did_it(client: TestClient, home: Home) -> None:
-    tap(client, "a", home.plants, home.bo)
+def test_everyone_does_a_shared_habit_themselves(client: TestClient, home: Home) -> None:
+    tap(client, "a", home.read, home.bo)
 
-    plants = habit(client, home.plants)
-    assert plants["owner_id"] is None
-    assert [c["person_id"] for c in plants["completions"]] == [home.bo]
-    assert plants["schedule"] == {"kind": "times_per_week", "times": 2, "done_this_week": 1}
-    assert person(client, home.bo)["due_today"] == 0
+    assert habit(client, home.read)["owner_id"] is None
+    assert progress(client, home.read, home.bo)["status"] == "done"
+    assert progress(client, home.read, home.ada)["status"] == "pending"
+    assert (person(client, home.bo)["done_today"], person(client, home.bo)["due_today"]) == (1, 1)
+    assert person(client, home.ada)["done_today"] == 0
+
+    tap(client, "b", home.read, home.ada)
+    client.delete("/api/v1/completions/tap-0000000a")
+    assert progress(client, home.read, home.bo)["status"] == "pending"
+    assert progress(client, home.read, home.ada)["status"] == "done"
+
+
+def test_shared_weekly_habit_counts_each_person(client: TestClient, home: Home) -> None:
+    tap(client, "a", home.run, home.bo, day="2026-06-08")
+    tap(client, "b", home.run, home.bo, day="2026-06-09")
+    tap(client, "c", home.run, home.ada)
+
+    assert habit(client, home.run)["schedule"] == {"kind": "times_per_week", "times": 2}
+    bo, ada = (progress(client, home.run, p) for p in (home.bo, home.ada))
+    assert (bo["done_this_week"], bo["status"], bo["streak"]["current"]) == (2, "not_due", 1)
+    assert (ada["done_this_week"], ada["status"], ada["streak"]["current"]) == (1, "done", 0)
+
+
+def test_personal_habit_lists_only_its_owner(client: TestClient, home: Home) -> None:
+    assert [p["person_id"] for p in habit(client, home.stretch)["people"]] == [home.ada]
+
+
+def test_new_person_has_not_missed_shared_habits(
+    client: TestClient, home: Home, store: Store
+) -> None:
+    kit = store.add_person("Kit", "#6d3fb0", joined_on=date(2026, 6, 10)).id
+
+    recent = progress(client, home.read, kit)["recent"]
+    assert [d["status"] for d in recent] == ["not_due"] * 6 + ["pending"]
+    early = {"id": "tap-00000001", "habit_id": home.read, "person_id": kit, "day": "2026-06-09"}
+    assert client.post("/api/v1/completions", json=early).status_code == 409
 
 
 def test_board_resets_at_the_reset_time(client: TestClient, home: Home, clock: Clock) -> None:
@@ -98,16 +139,20 @@ def test_board_resets_at_the_reset_time(client: TestClient, home: Home, clock: C
     assert ends_at == datetime(2026, 6, 11, 2, tzinfo=UTC)  # 3am in London
 
     clock.now = ends_at - timedelta(seconds=1)
-    assert habit(client, home.stretch)["status"] == "done"
+    assert progress(client, home.stretch, home.ada)["status"] == "done"
     clock.now = ends_at
-    assert habit(client, home.stretch)["status"] == "pending"
-    assert habit(client, home.stretch)["streak"] == {"current": 1, "longest": 1, "unit": "day"}
+    assert progress(client, home.stretch, home.ada)["status"] == "pending"
+    assert progress(client, home.stretch, home.ada)["streak"] == {
+        "current": 1,
+        "longest": 1,
+        "unit": "day",
+    }
 
 
 def test_recent_days_show_misses(client: TestClient, home: Home) -> None:
     tap(client, "a", home.stretch, home.ada, day="2026-06-08")
 
-    recent = {d["day"]: d["status"] for d in habit(client, home.stretch)["recent"]}
+    recent = {d["day"]: d["status"] for d in progress(client, home.stretch, home.ada)["recent"]}
     assert len(recent) == 7
     assert recent["2026-06-07"] == "not_due"
     assert recent["2026-06-08"] == "done"
@@ -159,7 +204,7 @@ def test_other_websites_cannot_send_taps(client: TestClient, home: Home) -> None
 
     assert simple.status_code == 422
     assert "access-control-allow-origin" not in preflight.headers
-    assert habit(client, home.stretch)["amount"] == 0
+    assert progress(client, home.stretch, home.ada)["amount"] == 0
 
 
 def test_page_only_loads_its_own_files(client: TestClient) -> None:
@@ -175,8 +220,10 @@ def test_demo_household(client: TestClient, store: Store, clock: Clock) -> None:
     board = client.get("/api/v1/board").json()
 
     assert [p["name"] for p in board["people"]] == ["Ada", "Bo", "Kit"]
-    assert any(d["status"] == "missed" for h in board["habits"] for d in h["recent"])
-    assert any(h["owner_id"] is None for h in board["habits"])
+    assert any(
+        d["status"] == "missed" for h in board["habits"] for p in h["people"] for d in p["recent"]
+    )
+    assert {len(h["people"]) for h in board["habits"]} == {1, 3}
 
 
 def test_board_is_rebuilt_only_after_a_change(client: TestClient, home: Home) -> None:

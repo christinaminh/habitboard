@@ -124,7 +124,7 @@ def test_late_retry_does_not_undo_an_undo(store: Store) -> None:
 
 def test_checkbox_tapped_on_many_screens_at_once(store: Store) -> None:
     person = store.add_person("Ada", "#336699")
-    habit = store.add_habit("Plants", None, CHECKBOX)
+    habit = store.add_habit("Read", None, CHECKBOX)
 
     with ThreadPoolExecutor(8) as pool:
         taps = [tap(f"screen-{n}", habit.id, person.id) for n in range(16)]
@@ -156,11 +156,13 @@ def test_checkbox_can_be_done_again_after_undo(store: Store) -> None:
 def test_who_can_complete_what(store: Store) -> None:
     ada, bo = store.add_person("Ada", "#336699"), store.add_person("Bo", "#993366")
     personal = store.add_habit("Stretch", ada.id, CHECKBOX)
-    shared = store.add_habit("Plants", None, CHECKBOX)
+    shared = store.add_habit("Read", None, CHECKBOX)
 
     with pytest.raises(NotAllowedError):
         store.record(tap("a", personal.id, bo.id))
-    assert store.record(tap("b", shared.id, bo.id)).person_id == bo.id
+    for key, person in (("b", bo), ("b2", ada)):
+        assert store.record(tap(key, shared.id, person.id)).person_id == person.id
+    assert store.daily_totals() == {(shared.id, p.id): {TODAY: 1} for p in (ada, bo)}
 
     store.update_person(replace(ada, archived_at=NOW))
     with pytest.raises(NotAllowedError):

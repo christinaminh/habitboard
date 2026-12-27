@@ -36,9 +36,10 @@ class PersonToday:
 
 
 @dataclass(frozen=True)
-class HabitToday:
-    habit: Habit
-    rule: Rule
+class Progress:
+    """How one person is doing with a habit."""
+
+    person_id: int
     amount: int
     status: DayStatus
     due_today: bool
@@ -48,6 +49,14 @@ class HabitToday:
     """The last 7 days, ending today."""
     completions: list[Completion]
     """Today's completions, oldest first."""
+
+
+@dataclass(frozen=True)
+class HabitToday:
+    habit: Habit
+    rule: Rule
+    people: list[Progress]
+    """Everyone who does the habit: its owner, or each person if it is shared."""
 
 
 @dataclass(frozen=True)
@@ -102,46 +111,40 @@ class BoardService:
         today = household.clock.day_of(self._now())
         people = self._store.people()
         habits = self._store.habits(include_archived=True)
-        recorded = self._store.daily_totals()
-        totals = {habit.id: recorded.get(habit.id, Counter()) for habit in habits}
-        taps = self._store.completions(first=today, last=today)
+        totals = self._store.daily_totals()
+        taps: dict[tuple[int, int], list[Completion]] = {}
+        for tap in self._store.completions(first=today, last=today):
+            taps.setdefault((tap.habit_id, tap.person_id), []).append(tap)
 
-        visible_owners = {None, *(person.id for person in people)}
+        progress: dict[int, list[Progress]] = {habit.id: [] for habit in habits}
+        summaries = []
+        for person in people:
+            history = []
+            mine = []
+            for habit in habits:
+                own = habit.for_person(person)
+                if own is None:
+                    continue
+                key = (habit.id, person.id)
+                own_totals = totals.get(key, Counter())
+                history.append((own, own_totals))
+                if not habit.archived_on and own.is_active_on(today):
+                    item = _progress(own, person, own_totals, taps.get(key, []), today)
+                    progress[habit.id].append(item)
+                    mine.append(item)
+            summaries.append(_person_today(person, mine, person_streak(history, today)))
+
         shown = []
         for habit in habits:
             rule = habit.rule_on(today)
-            if habit.archived_on or rule is None or habit.owner_id not in visible_owners:
-                continue
-            days = [today - timedelta(days=n) for n in reversed(range(BACKFILL_DAYS))]
-            habit_totals = totals[habit.id]
-            shown.append(
-                HabitToday(
-                    habit,
-                    rule,
-                    habit_totals[today],
-                    day_status(habit, today, habit_totals, today),
-                    is_due_today(habit, habit_totals, today),
-                    days_done_this_week(habit, habit_totals, today),
-                    habit_streak(habit, habit_totals, today),
-                    [(day, day_status(habit, day, habit_totals, today)) for day in days],
-                    [tap for tap in taps if tap.habit_id == habit.id],
-                )
-            )
+            if rule and progress[habit.id]:
+                shown.append(HabitToday(habit, rule, progress[habit.id]))
         return Board(
             revision,
             household,
             today,
             household.clock.start_of(today + timedelta(days=1)),
-            [
-                _person_today(
-                    person,
-                    [h for h in shown if h.habit.owner_id == person.id],
-                    person_streak(
-                        [(h, totals[h.id]) for h in habits if h.owner_id == person.id], today
-                    ),
-                )
-                for person in people
-            ],
+            summaries,
             shown,
             self._store.screens(),
         )
@@ -194,6 +197,23 @@ class BoardService:
             raise NotAllowedError(f"only today and the last {BACKFILL_DAYS} days can be changed")
 
 
-def _person_today(person: Person, habits: list[HabitToday], streak: Streak) -> PersonToday:
-    due = [h for h in habits if h.due_today]
-    return PersonToday(person, len(due), sum(h.status is DayStatus.DONE for h in due), streak)
+def _progress(
+    habit: Habit, person: Person, totals: Counter[date], taps: list[Completion], today: date
+) -> Progress:
+    days = [today - timedelta(days=n) for n in reversed(range(BACKFILL_DAYS))]
+    return Progress(
+        person.id,
+        totals[today],
+        day_status(habit, today, totals, today),
+        is_due_today(habit, totals, today),
+        days_done_this_week(habit, totals, today),
+        habit_streak(habit, totals, today),
+        [(day, day_status(habit, day, totals, today)) for day in days],
+        taps,
+    )
+
+
+def _person_today(person: Person, habits: list[Progress], streak: Streak) -> PersonToday:
+    due = [item for item in habits if item.due_today]
+    done = sum(item.status is DayStatus.DONE for item in due)
+    return PersonToday(person, len(due), done, streak)

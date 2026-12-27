@@ -1,10 +1,10 @@
-from datetime import UTC, date, datetime, timedelta
+from dataclasses import replace
+from datetime import date, timedelta
 
 import pytest
 
 from habitboard.core.habits import (
     Checkbox,
-    Completion,
     Count,
     Daily,
     Goal,
@@ -13,9 +13,8 @@ from habitboard.core.habits import (
     Schedule,
     TimesPerWeek,
     Weekdays,
-    totals_by_day,
-    totals_by_person,
 )
+from habitboard.core.household import Person
 from habitboard.core.streaks import (
     DayStatus,
     Outcome,
@@ -228,17 +227,36 @@ class TestPeople:
     def test_nobody_has_habits(self) -> None:
         assert person_streak([], day(0)) == Streak(0, 0, Unit.DAY)
 
-    def test_shared_habit_counts_whoever_did_it(self) -> None:
-        def tap(n: int, person: int, *, cancelled: bool = False) -> Completion:
-            at = datetime(2026, 6, 1 + n, 12, tzinfo=UTC)
-            return Completion(f"{n}-{person}", 1, person, day(n), at, 1, at if cancelled else None)
 
-        taps = [tap(0, 1), tap(1, 2), tap(2, 1), tap(2, 2, cancelled=True)]
-        shared = Habit(1, "Plants", None, (Rule(day(0), Daily(), Checkbox()),))
+class TestForPerson:
+    ada = Person(1, "Ada", "#336699")
+    shared = Habit(1, "Stretch", None, (Rule(day(0), Daily(), Checkbox()),))
 
-        assert shared.is_shared
-        assert habit_streak(shared, totals_by_day(taps), day(2)).current == 3
-        assert totals_by_person(taps) == {1: 2, 2: 1}
+    def test_personal_habit_is_only_for_its_owner(self) -> None:
+        personal = replace(self.shared, owner_id=2)
+
+        assert personal.for_person(self.ada) is None
+        assert self.shared.for_person(self.ada) == self.shared
+
+    def test_joining_later_misses_nothing(self) -> None:
+        late = self.shared.for_person(replace(self.ada, joined_on=day(3)))
+
+        assert late
+        assert day_status(late, day(2), {}, day(5)) is DayStatus.NOT_DUE
+        assert day_status(late, day(3), {}, day(5)) is DayStatus.MISSED
+        assert habit_streak(late, done(3, 4), day(5)).current == 2
+
+    def test_joining_keeps_later_rule_changes(self) -> None:
+        rules = tuple(Rule(day(n), Daily(), Count(n + 1)) for n in (0, 2, 6))
+        late = replace(self.shared, rules=rules).for_person(replace(self.ada, joined_on=day(4)))
+
+        assert late
+        assert late.rules == (replace(rules[1], effective_from=day(4)), rules[2])
+
+    def test_joining_after_a_habit_was_archived(self) -> None:
+        archived = replace(self.shared, archived_on=day(2))
+
+        assert archived.for_person(replace(self.ada, joined_on=day(3))) is None
 
 
 @pytest.mark.parametrize(

@@ -11,7 +11,7 @@ starts the first time.
 
 ## Goals
 
-- **Checkbox:** done with one tap. If two people tap at the same moment, it counts once.
+- **Checkbox:** done with one tap. Tapping it on two screens at the same moment counts once.
 - **Count:** done when the day's amounts reach the target, such as 8 glasses of water.
 
 ## Schedules and streaks
@@ -28,10 +28,18 @@ starts the first time.
   week, or its daily goal, applies to the whole current week.
 - Switching between day-based and weekly schedules starts a new streak.
 
-**Shared habits** keep their streak whoever does them. The history records who did what.
+**A person's streak** counts days on which everything they had due got done, including shared habits.
+A weekly habit counts on the last day of its week.
 
-**A person's streak** counts days on which all their personal habits that were due got done. A weekly
-habit counts on the last day of its week. Shared habits are not included.
+## Personal and shared habits
+
+- A **personal** habit belongs to one person.
+- A **shared** habit is one that everyone does themselves, such as reading for 20 minutes. Each person
+  has their own check mark, count and streak. One person doing it does not complete it for anyone else.
+- Someone who joins the household later starts shared habits on the day they join, so earlier days are
+  not missed.
+
+Habitboard is not a chore list: there is no habit that one person can do on behalf of the household.
 
 ## Editing past days
 

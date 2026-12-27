@@ -9,7 +9,7 @@ from habitboard.core.habits import Checkbox, Completion, Count, Daily, TimesPerW
 from habitboard.core.household import AvatarKind
 from habitboard.core.screens import Screen
 from habitboard.core.streaks import DayStatus, Streak, Unit
-from habitboard.service import Board, HabitToday, PersonToday
+from habitboard.service import Board, HabitToday, PersonToday, Progress
 
 
 class HealthOut(BaseModel):
@@ -44,7 +44,7 @@ class PersonOut(BaseModel):
     name: str
     color: str
     avatar: AvatarOut
-    due_today: int = Field(description="Personal habits due today")
+    due_today: int = Field(description="Habits due today, including shared ones")
     done_today: int
     streak: StreakOut
 
@@ -74,7 +74,6 @@ class WeekdaysOut(BaseModel):
 class TimesPerWeekOut(BaseModel):
     kind: Literal["times_per_week"] = "times_per_week"
     times: int
-    done_this_week: int
 
 
 class CheckboxOut(BaseModel):
@@ -119,19 +118,44 @@ class DayOut(BaseModel):
     status: DayStatus
 
 
+class ProgressOut(BaseModel):
+    """How one person is doing with a habit."""
+
+    person_id: int
+    amount: int = Field(description="Total for today")
+    status: DayStatus
+    due_today: bool
+    done_this_week: int = Field(description="Days done, for a times-per-week schedule")
+    streak: StreakOut
+    recent: list[DayOut] = Field(description="The last 7 days, ending today")
+    completions: list[CompletionOut] = Field(description="Today's completions, oldest first")
+
+    @classmethod
+    def of(cls, item: Progress) -> "ProgressOut":
+        return cls(
+            person_id=item.person_id,
+            amount=item.amount,
+            status=item.status,
+            due_today=item.due_today,
+            done_this_week=item.done_this_week,
+            streak=StreakOut.of(item.streak),
+            recent=[DayOut(day=day, status=status) for day, status in item.recent],
+            completions=[CompletionOut.of(c) for c in item.completions],
+        )
+
+
 class HabitOut(BaseModel):
     id: int
     name: str
     icon: str
-    owner_id: int | None = Field(description="Null for a shared habit")
+    owner_id: int | None = Field(
+        description="Null for a shared habit, which everyone does themselves"
+    )
     schedule: ScheduleOut
     goal: GoalOut
-    amount: int = Field(description="Total for today")
-    status: DayStatus
-    due_today: bool
-    streak: StreakOut
-    recent: list[DayOut] = Field(description="The last 7 days, ending today")
-    completions: list[CompletionOut] = Field(description="Today's completions, oldest first")
+    people: list[ProgressOut] = Field(
+        description="Everyone who does it: the owner, or each person if it is shared"
+    )
 
     @classmethod
     def of(cls, item: HabitToday) -> "HabitOut":
@@ -142,7 +166,7 @@ class HabitOut(BaseModel):
             case Weekdays(days):
                 schedule = WeekdaysOut(days=sorted(days))
             case TimesPerWeek(times):
-                schedule = TimesPerWeekOut(times=times, done_this_week=item.done_this_week)
+                schedule = TimesPerWeekOut(times=times)
         goal: GoalOut
         match item.rule.goal:
             case Checkbox():
@@ -156,12 +180,7 @@ class HabitOut(BaseModel):
             owner_id=item.habit.owner_id,
             schedule=schedule,
             goal=goal,
-            amount=item.amount,
-            status=item.status,
-            due_today=item.due_today,
-            streak=StreakOut.of(item.streak),
-            recent=[DayOut(day=day, status=status) for day, status in item.recent],
-            completions=[CompletionOut.of(c) for c in item.completions],
+            people=[ProgressOut.of(p) for p in item.people],
         )
 
 

@@ -2,8 +2,10 @@
 
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
+
+from habitboard.core.household import Person
 
 
 @dataclass(frozen=True)
@@ -82,7 +84,10 @@ class Rule:
 
 @dataclass(frozen=True)
 class Habit:
-    """A habit owned by one person, or shared by the household if `owner_id` is None."""
+    """A habit for one person, or for everyone if `owner_id` is None.
+
+    Everyone does a shared habit themselves, with their own progress and streak.
+    """
 
     id: int
     name: str
@@ -102,6 +107,22 @@ class Habit:
     @property
     def is_shared(self) -> bool:
         return self.owner_id is None
+
+    def for_person(self, person: Person) -> "Habit | None":
+        """Return the habit as it applies to a person, or None if it never has.
+
+        A shared habit starts on the day they joined, so they have not missed earlier days.
+        """
+        if self.owner_id not in (None, person.id):
+            return None
+        joined = person.joined_on
+        if joined is None or joined <= self.started_on:
+            return self
+        first = self.rule_on(joined)
+        if first is None:
+            return None
+        later = [rule for rule in self.rules if rule.effective_from > joined]
+        return replace(self, rules=(replace(first, effective_from=joined), *later))
 
     @property
     def started_on(self) -> date:
@@ -141,18 +162,9 @@ class Completion:
 
 
 def totals_by_day(completions: Iterable[Completion]) -> Counter[date]:
-    """Add up the amounts for each habit day, whoever did them."""
+    """Add up the amounts for each habit day. Pass one person's completions of one habit."""
     totals: Counter[date] = Counter()
     for completion in completions:
         if completion.is_active:
             totals[completion.habit_day] += completion.amount
-    return totals
-
-
-def totals_by_person(completions: Iterable[Completion]) -> Counter[int]:
-    """Add up how much each person did."""
-    totals: Counter[int] = Counter()
-    for completion in completions:
-        if completion.is_active:
-            totals[completion.person_id] += completion.amount
     return totals

@@ -78,15 +78,27 @@ class Store:
         return [_person(row) for row in rows]
 
     def add_person(
-        self, name: str, color: str, avatar: Avatar | None = None, sort_order: int = 0
+        self,
+        name: str,
+        color: str,
+        avatar: Avatar | None = None,
+        sort_order: int = 0,
+        joined_on: date | None = None,
     ) -> Person:
         avatar = avatar or Avatar()
         with self._db.write() as db:
             cursor = db.execute(
-                "INSERT INTO people (name, color, avatar, sort_order) VALUES (?, ?, ?, ?)",
-                (name, color, _avatar_json(avatar), sort_order),
+                "INSERT INTO people (name, color, avatar, sort_order, joined_on) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    name,
+                    color,
+                    _avatar_json(avatar),
+                    sort_order,
+                    joined_on.isoformat() if joined_on else None,
+                ),
             )
-        return Person(_new_id(cursor), name, color, avatar, sort_order)
+        return Person(_new_id(cursor), name, color, avatar, sort_order, joined_on=joined_on)
 
     def update_person(self, person: Person) -> None:
         """Save a person, including archiving or restoring them."""
@@ -204,8 +216,8 @@ class Store:
         """Save a completion and return the one that counts.
 
         Sending the same ID again returns the first one, even if it was cancelled since. A checkbox
-        that is already done returns the existing completion, so two people tapping it at the same
-        moment on different screens still need only one undo.
+        the person has already done returns the existing completion, so tapping it on two screens
+        at the same moment still needs only one undo.
         """
         return self.record_all([completion])[0]
 
@@ -233,15 +245,16 @@ class Store:
                 raise NotFoundError(f"completion {completion_id}")
             return _completion(row)
 
-    def daily_totals(self) -> dict[int, Counter[date]]:
-        """Return each habit's total for each day, whoever did it."""
-        totals: dict[int, Counter[date]] = {}
+    def daily_totals(self) -> dict[tuple[int, int], Counter[date]]:
+        """Return the total for each day, by habit and person."""
+        totals: dict[tuple[int, int], Counter[date]] = {}
         with self._db.read() as db:
-            for habit_id, day, amount in db.execute(
-                "SELECT habit_id, habit_day, SUM(amount) FROM completions "
-                "WHERE cancelled_at IS NULL GROUP BY habit_id, habit_day"
+            for habit_id, person_id, day, amount in db.execute(
+                "SELECT habit_id, person_id, habit_day, SUM(amount) FROM completions "
+                "WHERE cancelled_at IS NULL GROUP BY habit_id, person_id, habit_day"
             ):
-                totals.setdefault(habit_id, Counter())[date.fromisoformat(day)] = amount
+                days = totals.setdefault((habit_id, person_id), Counter())
+                days[date.fromisoformat(day)] = amount
         return totals
 
     def completions(
@@ -263,19 +276,21 @@ def _record(db: sqlite3.Connection, completion: Completion) -> Completion:
     if row:
         return _completion(row)
     habit = _load_habit(db, completion.habit_id)
-    rule = habit.rule_on(completion.habit_day)
+    person = _load_person(db, completion.person_id)
+    if person.archived_at:
+        raise NotAllowedError("the person is archived")
+    if habit.owner_id not in (None, person.id):
+        raise NotAllowedError("a personal habit can only be completed for its owner")
+    own = habit.for_person(person)
+    rule = own.rule_on(completion.habit_day) if own else None
     if rule is None:
         raise NotAllowedError("the habit is not active on that day")
-    if _load_person(db, completion.person_id).archived_at:
-        raise NotAllowedError("the person is archived")
-    if habit.owner_id not in (None, completion.person_id):
-        raise NotAllowedError("a personal habit can only be completed for its owner")
     if isinstance(rule.goal, Checkbox):
         completion = replace(completion, amount=1)
         row = db.execute(
             "SELECT * FROM completions "
-            "WHERE habit_id = ? AND habit_day = ? AND cancelled_at IS NULL",
-            (completion.habit_id, completion.habit_day.isoformat()),
+            "WHERE habit_id = ? AND person_id = ? AND habit_day = ? AND cancelled_at IS NULL",
+            (completion.habit_id, completion.person_id, completion.habit_day.isoformat()),
         ).fetchone()
         if row:
             return _completion(row)
@@ -343,6 +358,7 @@ def _person(row: sqlite3.Row) -> Person:
         Avatar(AvatarKind(avatar["kind"]), avatar["value"]),
         row["sort_order"],
         moment_from_text(row["archived_at"]) if row["archived_at"] else None,
+        date.fromisoformat(row["joined_on"]) if row["joined_on"] else None,
     )
 
 

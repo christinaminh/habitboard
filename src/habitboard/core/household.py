@@ -1,7 +1,7 @@
 """The household and its people."""
 
 from dataclasses import dataclass, field
-from datetime import datetime, time
+from datetime import date, datetime, time
 from enum import StrEnum
 from zoneinfo import ZoneInfo
 
@@ -47,3 +47,5 @@ class Person:
     avatar: Avatar = field(default_factory=Avatar)
     sort_order: int = 0
     archived_at: datetime | None = None
+    joined_on: date | None = None
+    """The first day shared habits apply to them. None means since each habit started."""

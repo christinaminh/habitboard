@@ -52,14 +52,16 @@ def test_every_screen_sees_a_tap_within_a_second(service: BoardService) -> None:
     with running(service) as url, httpx2.Client(timeout=5) as http:
         streams = [http.stream("GET", f"{url}/api/v1/events") for _ in range(3)]
         screens = [Screen(stream.__enter__()) for stream in streams]
-        assert [s.next_board()["habits"][0]["status"] for s in screens] == ["pending"] * 3
+        assert [s.next_board()["habits"][0]["people"][0]["status"] for s in screens] == [
+            "pending"
+        ] * 3
 
         start = time.monotonic()
         response = tap(url, "a")
         boards = [screen.next_board() for screen in screens]
 
         assert time.monotonic() - start < 1
-        assert [b["habits"][0]["status"] for b in boards] == ["done"] * 3
+        assert [b["habits"][0]["people"][0]["status"] for b in boards] == ["done"] * 3
         assert all(b == boards[0] for b in boards)
         assert boards[0]["revision"] >= int(response.headers["habitboard-revision"])
         for stream in streams:
@@ -79,7 +81,7 @@ def test_screens_agree_after_many_taps_at_once(service: BoardService) -> None:
             thread.join()
 
         for screen in (Screen(one), Screen(two)):
-            while (board := screen.next_board())["habits"][1]["amount"] < 12:
+            while (board := screen.next_board())["habits"][1]["people"][0]["amount"] < 12:
                 pass
             assert board["revision"] == service.revision
 
@@ -90,7 +92,7 @@ def test_reconnecting_brings_a_screen_up_to_date(service: BoardService) -> None:
             Screen(stream).next_board()
         tap(url, "a")
         with httpx2.stream("GET", f"{url}/api/v1/events", timeout=5) as stream:
-            assert Screen(stream).next_board()["habits"][0]["status"] == "done"
+            assert Screen(stream).next_board()["habits"][0]["people"][0]["status"] == "done"
 
 
 def test_before_setup_the_board_is_null(store: Store) -> None:
