@@ -1,8 +1,12 @@
+from pathlib import Path
+
 import pytest
 from playwright.sync_api import Page, expect
 
 from habitboard.auth import hash_password
+from habitboard.backup import Backups
 from habitboard.service import BoardService
+from habitboard.storage.database import Database
 from tests.browser.conftest import OpenScreen
 from tests.server import running
 from tests.unit.test_images import PNG
@@ -148,3 +152,26 @@ def test_managing_people_and_screens(
     page.get_by_role("link", name="Settings").tap()
     page.get_by_role("button", name="Log out").tap()
     expect(page.get_by_role("button", name="Log in")).to_be_visible()
+
+
+def test_backups_in_the_settings(
+    service: BoardService, open_screen: OpenScreen, tmp_path: Path
+) -> None:
+    service.store.save_password_hash(hash_password(PASSWORD))
+    folder = tmp_path / "backups"
+    folder.write_text("in the way")
+    backups = Backups(Database(tmp_path / "habitboard.db"), folder, service.today)
+    with running(service, backups=backups) as url:
+        page = open_screen(f"{url}/admin")
+        log_in(page)
+        page.get_by_role("link", name="Settings").or_(
+            page.get_by_role("button", name="Settings")
+        ).first.tap()
+        page.get_by_role("button", name="Back up now").tap()
+        expect(page.get_by_text("The last backup did not work")).to_be_visible()
+
+        folder.unlink()
+        page.get_by_role("button", name="Back up now").tap()
+        expect(page.get_by_text("Last backup:")).to_be_visible()
+        expect(page.get_by_text("The last backup did not work")).to_have_count(0)
+        page.screenshot(path=tmp_path / "settings.png", full_page=True)

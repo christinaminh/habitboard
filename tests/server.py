@@ -5,13 +5,14 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+from habitboard.backup import Backups
 from habitboard.server import Server
 from habitboard.service import BoardService
 
 
 @contextmanager
-def running(service: BoardService, port: int = 0) -> Iterator[str]:
-    server = Server(service, "127.0.0.1", port)
+def running(service: BoardService, port: int = 0, backups: Backups | None = None) -> Iterator[str]:
+    server = Server(service, "127.0.0.1", port, backups)
     thread = threading.Thread(target=server.run)
     thread.start()
     try:

@@ -26,7 +26,8 @@ other=$!
 sleep 1
 if sh install.sh --port 8098; then fail "it used a taken port"; fi
 kill "$other"
-[ ! -e "$home/current" ] && [ -z "$(ls "$home/versions")" ] || fail "something was left"
+[ ! -e "$home/current" ] || fail "a version was left in use"
+[ -z "$(ls "$home/versions")" ] || fail "a version was left behind"
 
 step "Installs from a pipe, like curl | sh"
 (cd / && sh -s -- --port 8099) < install.sh
@@ -71,13 +72,15 @@ with zipfile.ZipFile(name, "w") as wheel:
 EOF
 if sh "$work/broken/habitboard/install.sh"; then fail "the broken version was accepted"; fi
 wait_for board
-[ "$(readlink "$home/current")" = "$before" ] && [ "$(schema)" = "$version" ] || fail "it did not go back"
+[ "$(readlink "$home/current")" = "$before" ] || fail "it did not go back"
+[ "$(schema)" = "$version" ] || fail "the database was not brought back"
 [ "$(people)" = Ada ] || fail "the household was not brought back"
 
 step "Uninstalls, keeps the data, and picks it up again"
 sh "$home/current/install.sh" --uninstall
 if curl -fs "$url/health"; then fail "it is still running"; fi
-[ -f "$home/data/habitboard.db" ] && [ ! -e "$home/current" ] || fail "it removed too much or too little"
+[ -f "$home/data/habitboard.db" ] || fail "it removed the data"
+[ ! -e "$home/current" ] || fail "it left the program"
 sh install.sh
 [ "$(people)" = Ada ] || fail "the household is gone"
 
