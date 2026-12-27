@@ -87,8 +87,8 @@ function encouragement(board, habit, progress) {
   return choices[(Date.parse(board.day) / 86_400_000 + habit.id) % choices.length];
 }
 
-export function habitName(habit) {
-  return h('strong', {}, habit.name, timeMark(habit.time_of_day, t(`time_${habit.time_of_day}`)));
+export function habitName(habit, icon) {
+  return h('strong', {}, habit.name, timeMark(habit.time_of_day, t(`time_${habit.time_of_day}`)), icon);
 }
 
 /** Why the habit is worth it: the person's own words if given, then what a study found. */
@@ -126,11 +126,10 @@ function boardRow(habit, board, actions) {
     },
       h('span', {class: 'habit-icon', 'aria-hidden': 'true'}, habit.icon || '•'),
       h('span', {class: 'habit-text'},
-        habitName(habit),
+        habitName(habit, pencil()),
         details && h('span', {class: 'muted'}, details),
         kind && h('span', {class: 'encouragement'}, kind),
-        ...missed ? reasons(habit, isOwn && habit.people[0].why).slice(0, 1) : []),
-      pencil()),
+        ...missed ? reasons(habit, isOwn && habit.people[0].why).slice(0, 1) : [])),
     h('div', {class: 'cells'}, ...board.people.map(person => {
       const progress = habit.people.find(item => item.person_id === person.id);
       return progress ? cell(habit, progress, person, actions) : h('span');
