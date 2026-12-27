@@ -53,6 +53,11 @@ export const getBoard = () => request('/board');
 export const complete = body => requestWithRetry('/completions', post(body));
 export const addScreen = body => request('/screens', post(body));
 
+export const history = (personId, start, end) => request(
+  `/history?person_id=${personId}&start=${start}&end=${end}`);
+export const setAmount = (habitId, personId, day, amount) => request(
+  `/history/${habitId}/${personId}/${day}`, put({amount}));
+
 export const undo = id => requestWithRetry(`/completions/${encodeURIComponent(id)}`, {
   method: 'DELETE',
 });

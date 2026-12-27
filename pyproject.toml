@@ -27,7 +27,11 @@ packages = ["src/habitboard"]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --import-mode=importlib -m 'not browser'"
 markers = ["browser: needs Chrome or Edge; run with -m browser"]
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # Python on Windows can report a connection it closed itself after the server has stopped.
+    "ignore:unclosed transport <_Proactor:ResourceWarning",
+]
 
 [tool.ruff]
 line-length = 100

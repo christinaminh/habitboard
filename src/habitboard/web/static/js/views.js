@@ -2,7 +2,7 @@
 import {check, h, ring, textOn} from './dom.js';
 import {formatDay, formatTime, t} from './i18n.js';
 
-const colors = color => ({'--person': color, '--on-person': textOn(color)});
+export const colors = color => ({'--person': color, '--on-person': textOn(color)});
 
 export function avatar(person) {
   const {kind, value} = person.avatar;
@@ -256,11 +256,11 @@ function progressText({done_today: done, due_today: due}) {
   return done === due ? t('all_done') : t('progress', {done, due});
 }
 
-function streakText({current, unit}) {
+export function streakText({current, unit}) {
   return current ? t(`streak_${unit}`, {count: current}) : t('no_streak');
 }
 
-function consistencyText({consistency: {done, due, unit}}) {
+export function consistencyText({consistency: {done, due, unit}}) {
   return due ? t(`consistency_${unit}`, {done, due}) : t('no_history');
 }
 
@@ -294,7 +294,8 @@ function streaks(person, items) {
     ...items.map(({habit, progress}) => h('div', {class: 'streak-row'},
       h('span', {class: 'streak-name'}, h('strong', {}, habit.name),
         h('span', {class: 'muted'}, consistencyText(progress), ' · ', streakText(progress.streak))),
-      recentDays(progress))));
+      recentDays(progress))),
+    h('a', {class: 'plain', href: `#history-${person.id}`}, t('see_history')));
 }
 
 function recentDays({recent}) {

@@ -152,6 +152,35 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 .streak-name { display: grid; }
 .streak-name .muted { font-size: .9rem; }
 
+/* History */
+.history { max-width: 40rem; margin: 0 auto; }
+.history-head, .history-range { display: flex; align-items: center; gap: .8rem; margin-bottom: 1rem; }
+.history-head h2 { margin: 0; font-size: 1.4rem; line-height: 1.2; }
+.history-head .chip { display: grid; place-content: center; text-decoration: none; color: inherit; }
+.history-range { justify-content: space-between; }
+.history-habit { margin-bottom: .8rem; padding: .3rem .6rem .7rem; border-radius: 1rem; background: var(--card); }
+.history-habit a {
+  display: grid; grid-template-columns: 2.2rem 1fr auto; align-items: center; gap: .8rem;
+  min-height: 3.4rem; color: inherit; text-decoration: none;
+}
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: .4rem .1rem; justify-items: center; text-align: center; }
+.days .day { width: min(100%, 3.4rem); font-size: 1rem; }
+.day.part { border: .12rem solid var(--person); color: inherit; text-decoration: none; }
+.day:disabled { cursor: default; }
+.day.not_due:disabled { opacity: .5; }
+.month { padding: .7rem .4rem; border-radius: 1rem; background: var(--card); }
+
+dialog {
+  width: min(24rem, calc(100vw - 2rem)); padding: 1.2rem; border: 0; border-radius: 1.2rem;
+  background: var(--bg); color: var(--ink);
+}
+dialog::backdrop { background: #0008; }
+dialog h3 { margin: 0; }
+dialog .chips { justify-content: center; margin-top: 1rem; }
+.stepper { display: flex; align-items: center; justify-content: center; gap: 1.2rem; }
+.stepper output { min-width: 3.5rem; font-size: 2.2rem; font-weight: 700; text-align: center; }
+.stepper .chip { width: 4rem; font-size: 1.8rem; }
+
 /* People tabs */
 #people {
   grid-area: people;

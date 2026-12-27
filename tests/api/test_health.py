@@ -17,6 +17,8 @@ def test_openapi_describes_the_api(client: TestClient) -> None:
         "/api/v1/board",
         "/api/v1/events",
         "/api/v1/screens",
+        "/api/v1/history",
+        "/api/v1/history/{habit_id}/{person_id}/{day}",
         "/api/v1/suggestions/{key}/accept",
         "/api/v1/suggestions/{key}/dismiss",
         "/api/v1/completions",

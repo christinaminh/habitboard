@@ -1,5 +1,6 @@
 """REST API, version 1."""
 
+from datetime import date
 from importlib.metadata import version
 from typing import Any
 
@@ -9,10 +10,12 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from habitboard.api.admin_routes import is_admin
 from habitboard.api.live import LiveBoard
 from habitboard.api.models import (
+    AmountIn,
     BoardOut,
     CompletionIn,
     CompletionOut,
     ErrorOut,
+    HabitHistoryOut,
     HealthOut,
     ScreenIn,
     ScreenOut,
@@ -84,6 +87,24 @@ def api_router(service: BoardService, live: LiveBoard, auth: Auth) -> APIRouter:
         cancelled = service.undo(completion_id, is_admin=is_admin(auth, request))
         response.headers[REVISION_HEADER] = str(service.revision)
         return CompletionOut.of(cancelled)
+
+    @router.get("/history", tags=["history"], responses=ERRORS)
+    def history(person_id: int, start: date, end: date, request: Request) -> list[HabitHistoryOut]:
+        """Return one person's days, up to 62 at a time."""
+        found = service.history(person_id, start, end, is_admin=is_admin(auth, request))
+        return [HabitHistoryOut.of(item) for item in found]
+
+    @router.put(
+        "/history/{habit_id}/{person_id}/{day}",
+        tags=["history"],
+        status_code=204,
+        responses=ERRORS,
+    )
+    def set_amount(
+        habit_id: int, person_id: int, day: date, body: AmountIn, request: Request
+    ) -> None:
+        """Correct how much was done on a day. Days older than a week need an admin."""
+        service.set_amount(habit_id, person_id, day, body.amount, is_admin=is_admin(auth, request))
 
     @router.post(
         "/suggestions/{key}/accept", tags=["suggestions"], status_code=204, responses=ERRORS

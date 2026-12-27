@@ -22,7 +22,7 @@ from habitboard.core.household import AvatarKind
 from habitboard.core.screens import Screen
 from habitboard.core.streaks import Consistency, DayStatus, Streak, Unit
 from habitboard.core.timing import Suggestion
-from habitboard.service import Board, HabitToday, PersonToday, Progress
+from habitboard.service import Board, HabitHistory, HabitToday, PersonToday, Progress
 
 
 class HealthOut(BaseModel):
@@ -329,3 +329,43 @@ class ErrorOut(BaseModel):
         "too_many_attempts",
     ]
     message: str
+
+
+class HistoryDayOut(BaseModel):
+    day: date
+    status: DayStatus
+    amount: int
+    can_edit: bool = Field(description="Older days can only be changed when logged in")
+
+
+class HabitHistoryOut(BaseModel):
+    habit_id: int
+    name: str
+    icon: str
+    goal: GoalModel
+    archived: bool
+    streak: StreakOut
+    consistency: ConsistencyOut
+    days: list[HistoryDayOut]
+
+    @classmethod
+    def of(cls, item: HabitHistory) -> "HabitHistoryOut":
+        return cls(
+            habit_id=item.habit.id,
+            name=item.habit.name,
+            icon=item.habit.icon,
+            goal=goal_out(item.habit.rules[-1].goal),
+            archived=item.habit.archived_on is not None,
+            streak=StreakOut.of(item.streak),
+            consistency=ConsistencyOut.of(item.consistency),
+            days=[
+                HistoryDayOut(day=d.day, status=d.status, amount=d.amount, can_edit=d.can_edit)
+                for d in item.days
+            ],
+        )
+
+
+class AmountIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    amount: int = Field(ge=0, le=100_000, description="The day's total. 0 means not done")

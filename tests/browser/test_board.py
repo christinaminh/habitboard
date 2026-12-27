@@ -13,6 +13,7 @@ from tests.server import running
 pytestmark = pytest.mark.browser
 
 DONE = re.compile("is-done")
+DONE_DAY = re.compile(r"\bdone\b")
 
 
 def card(page: Page, name: str) -> Locator:
@@ -168,3 +169,21 @@ def test_accepting_a_suggestion_moves_the_habit_on_every_screen(
             expect(page.get_by_role("heading", name="Night")).to_be_visible()
             expect(page.get_by_role("heading", name="Morning")).to_have_count(0)
             expect(page.locator(".suggestion")).to_have_count(0)
+
+
+def test_correcting_past_days(service: BoardService, url: str, open_screen: OpenScreen) -> None:
+    page = open_screen(f"{url}/screen/living-room#person-1")
+    page.get_by_role("link", name="See and correct past days").tap()
+    yesterday = service.today() - timedelta(days=1)
+
+    page.locator(f'[data-key="day-1-{yesterday}"]').tap()
+    expect(page.locator(f'[data-key="day-1-{yesterday}"]')).to_have_class(DONE_DAY)
+
+    page.locator(f'[data-key="day-2-{yesterday}"]').tap()
+    page.get_by_role("button", name="More").tap()
+    page.get_by_role("button", name="Save").tap()
+    expect(page.locator(f'[data-key="day-2-{yesterday}"]')).to_have_text("1")
+
+    page.get_by_role("link", name="Stretch").tap()
+    expect(page.get_by_text("1 of the last 3 days")).to_be_visible()
+    expect(page.locator(".month")).to_be_visible()

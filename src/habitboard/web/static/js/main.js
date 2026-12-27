@@ -1,5 +1,6 @@
 import * as api from './api.js';
 import {h} from './dom.js';
+import * as history from './history.js';
 import {formatTime, loadStrings, setLocale, t} from './i18n.js';
 import {connect} from './live.js';
 import * as views from './views.js';
@@ -32,6 +33,8 @@ const screen = () => board?.screens.find(item => item.slug === slug) ?? null;
 
 /** The person being shown, or 'everyone'. */
 function selected() {
+  const past = history.parse(location.hash);
+  if (past) return past.personId;
   const [, id] = location.hash.match(/^#person-(\d+)$/) ?? [];
   const wanted = id ? Number(id) : location.hash ? null : screen()?.default_person_id;
   return board?.people.some(p => p.id === wanted) ? wanted : 'everyone';
@@ -56,7 +59,8 @@ function render() {
   }
   const id = selected();
   const person = board.people.find(p => p.id === id);
-  const content = person
+  const past = person && history.parse(location.hash);
+  const content = past ? history.historyView(board, past, render, toast) : person
     ? views.personView(board, person, actions) : views.overview(board, screen(), actions);
   el('main').replaceChildren(...content.filter(Boolean));
   el('people').replaceChildren(...views.tabs(board, id, actions));
@@ -273,7 +277,8 @@ function restartIdleTimer() {
   clearTimeout(idleTimer);
   if (!screen()) return;
   idleTimer = setTimeout(() => {
-    if (location.hash) history.replaceState(null, '', location.pathname);
+    document.querySelector('dialog')?.close();
+    if (location.hash) globalThis.history.replaceState(null, '', location.pathname);
     el('main').scrollTop = 0;
     render();
   }, screen().idle_seconds * 1000);
@@ -284,6 +289,8 @@ if (!slug && location.pathname === '/' && remembered && remembered !== NO_SCREEN
   location.replace(`/screen/${remembered}${location.hash}`);
 }
 await loadStrings();
+// Someone logged in may also change days older than a week.
+api.session().then(session => { api.setCsrf(session.csrf_token); }, () => {});
 el('offline').textContent = t('offline');
 render();
 connect({

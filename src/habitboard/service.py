@@ -9,7 +9,7 @@ from threading import Lock
 
 from habitboard.core.days import BACKFILL_DAYS, can_edit
 from habitboard.core.encouragement import Encouragement, encourage
-from habitboard.core.habits import Completion, Habit, Rule
+from habitboard.core.habits import Completion, Habit, Paused, Rule
 from habitboard.core.household import Household, Person
 from habitboard.core.screens import Screen
 from habitboard.core.streaks import (
@@ -26,6 +26,7 @@ from habitboard.core.streaks import (
 from habitboard.core.timing import WINDOW, Suggestion, suggest
 from habitboard.storage.store import NotAllowedError, NotFoundError, Store
 
+MAX_HISTORY_DAYS = 62
 DISMISSED_FOR = timedelta(days=90)
 """How long to wait before making a dismissed suggestion again."""
 
@@ -67,6 +68,22 @@ class HabitToday:
     rule: Rule
     people: list[Progress]
     """Everyone who does the habit: its owner, or each person if it is shared."""
+
+
+@dataclass(frozen=True)
+class HistoryDay:
+    day: date
+    status: DayStatus
+    amount: int
+    can_edit: bool
+
+
+@dataclass(frozen=True)
+class HabitHistory:
+    habit: Habit
+    streak: Streak
+    consistency: Consistency
+    days: list[HistoryDay]
 
 
 @dataclass(frozen=True)
@@ -227,6 +244,50 @@ class BoardService:
         self.changed()
         return cancelled
 
+    def history(
+        self, person_id: int, start: date, end: date, *, is_admin: bool = False
+    ) -> list[HabitHistory]:
+        """Return a person's days from `start` to `end`, for every habit they had then."""
+        if not 0 <= (end - start).days < MAX_HISTORY_DAYS:
+            raise NotAllowedError(f"choose from 1 to {MAX_HISTORY_DAYS} days")
+        today = self.today()
+        person = self.store.person(person_id)
+        totals = self.store.daily_totals()
+        days = [start + timedelta(days=n) for n in range((end - start).days + 1)]
+        result = []
+        for habit in self.store.habits(include_archived=True):
+            own = habit.for_person(person)
+            if own is None or not any(own.is_active_on(day) for day in days):
+                continue
+            mine = totals.get((habit.id, person.id), Counter())
+            result.append(
+                HabitHistory(
+                    own,
+                    habit_streak(own, mine, today),
+                    consistency(own, mine, today),
+                    [
+                        HistoryDay(
+                            day,
+                            day_status(own, day, mine, today),
+                            mine[day],
+                            _is_open(own, day)
+                            and person.archived_at is None
+                            and can_edit(day, today, is_admin=is_admin),
+                        )
+                        for day in days
+                    ],
+                )
+            )
+        return result
+
+    def set_amount(
+        self, habit_id: int, person_id: int, day: date, amount: int, *, is_admin: bool = False
+    ) -> None:
+        """Correct how much was done on a day. Older days need an admin."""
+        self._check_editable(day, self.today(), is_admin)
+        self.store.set_amount(habit_id, person_id, day, amount, self._now())
+        self.changed()
+
     def add_screen(self, name: str, default_person_id: int | None) -> Screen:
         self.household()
         screen = self.store.add_screen(name, default_person_id)
@@ -250,6 +311,11 @@ class BoardService:
     def _check_editable(day: date, today: date, is_admin: bool) -> None:
         if not can_edit(day, today, is_admin=is_admin):
             raise NotAllowedError(f"only today and the last {BACKFILL_DAYS} days can be changed")
+
+
+def _is_open(habit: Habit, day: date) -> bool:
+    rule = habit.rule_on(day)
+    return rule is not None and not isinstance(rule.schedule, Paused)
 
 
 def _progress(

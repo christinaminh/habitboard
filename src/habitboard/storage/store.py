@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+import uuid
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import replace
@@ -400,6 +401,29 @@ class Store:
         """Save many completions together, or none if one is not allowed."""
         with self._db.write() as db:
             return [_record(db, completion) for completion in completions]
+
+    def set_amount(
+        self, habit_id: int, person_id: int, day: date, amount: int, at: datetime
+    ) -> None:
+        """Make a day's total exactly `amount`, undoing the latest taps first if it is lower."""
+        with self._db.write() as db:
+            rows = db.execute(
+                "SELECT id, amount FROM completions WHERE habit_id = ? AND person_id = ? "
+                "AND habit_day = ? AND cancelled_at IS NULL ORDER BY completed_at DESC, id DESC",
+                (habit_id, person_id, day.isoformat()),
+            ).fetchall()
+            total = sum(row["amount"] for row in rows)
+            for row in rows:
+                if total <= amount:
+                    break
+                db.execute(
+                    "UPDATE completions SET cancelled_at = ? WHERE id = ?",
+                    (moment_to_text(at), row["id"]),
+                )
+                total -= row["amount"]
+            if total < amount:
+                new_id = uuid.uuid4().hex
+                _record(db, Completion(new_id, habit_id, person_id, day, at, amount - total))
 
     def completion(self, completion_id: str) -> Completion:
         with self._db.read() as db:
