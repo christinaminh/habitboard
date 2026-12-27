@@ -17,7 +17,8 @@ or who is logged in.
 | `household` | `name`, `time_zone` (IANA), `day_reset`, `locale`, `week_start` (Monday is 0) |
 | `people` | In order. `id`, `name`, `color`, `avatar`, `joined_on`, `archived_at` |
 | `images` | Avatar pictures by ID, as base64 PNGs of at most 512 × 512 pixels |
-| `habits` | In order. `id`, `name`, `icon`, `owner_id` (null if shared), `time_of_day`, `cue`, `small_step`, `topic` (null if found from the name), `why`, `archived_on`, `rules` |
+| `habits` | In order. `id`, `name`, `icon`, `owner_id` (null if shared), `time_of_day`, `cue`, `small_step`, `topic` (null if found from the name), `archived_on`, `rules` |
+| `reasons` | Why a habit matters to someone: `habit_id`, `person_id`, `why` |
 | `completions` | One for each tap: `id`, `habit_id`, `person_id`, `day`, `completed_at`, `amount`, `cancelled_at` |
 | `screens` | `slug`, `name`, `default_person_id` (null shows everyone), `idle_seconds` |
 

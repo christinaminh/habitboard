@@ -304,15 +304,14 @@ class Store:
         cue: str = "",
         small_step: str = "",
         topic: Topic | None = None,
-        why: str = "",
     ) -> Habit:
         with self._db.write() as db:
             if owner_id is not None:
                 _load_person(db, owner_id)
             cursor = db.execute(
                 "INSERT INTO habits (owner_id, name, icon, sort_order, time_of_day, cue, "
-                "small_step, topic, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (owner_id, name, icon, sort_order, time_of_day, cue, small_step, topic, why),
+                "small_step, topic) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (owner_id, name, icon, sort_order, time_of_day, cue, small_step, topic),
             )
             habit_id = _new_id(cursor)
             _save_rule(db, habit_id, rule)
@@ -327,7 +326,6 @@ class Store:
             cue=cue,
             small_step=small_step,
             topic=topic,
-            why=why,
         )
 
     def update_habit(self, habit: Habit) -> None:
@@ -339,7 +337,7 @@ class Store:
         with self._db.write() as db:
             cursor = db.execute(
                 "UPDATE habits SET name = ?, icon = ?, sort_order = ?, archived_on = ?, "
-                "time_of_day = ?, cue = ?, small_step = ?, topic = ?, why = ? WHERE id = ?",
+                "time_of_day = ?, cue = ?, small_step = ?, topic = ? WHERE id = ?",
                 (
                     habit.name,
                     habit.icon,
@@ -349,7 +347,6 @@ class Store:
                     habit.cue,
                     habit.small_step,
                     habit.topic,
-                    habit.why,
                     habit.id,
                 ),
             )
@@ -387,6 +384,28 @@ class Store:
                 f"UPDATE {table} SET sort_order = ? WHERE id = ?",
                 [(order, item) for order, item in enumerate(ids)],
             )
+
+    # Reasons
+
+    def reasons(self) -> dict[tuple[int, int], str]:
+        """Return why each habit matters to someone, by habit and person."""
+        with self._db.read() as db:
+            rows = db.execute("SELECT habit_id, person_id, why FROM habit_reasons").fetchall()
+        return {(row["habit_id"], row["person_id"]): row["why"] for row in rows}
+
+    def set_reason(self, habit_id: int, person_id: int, why: str) -> None:
+        with self._db.write() as db:
+            if _load_habit(db, habit_id).owner_id not in (None, _load_person(db, person_id).id):
+                raise NotAllowedError("the habit belongs to someone else")
+            db.execute(
+                "DELETE FROM habit_reasons WHERE habit_id = ? AND person_id = ?",
+                (habit_id, person_id),
+            )
+            if why:
+                db.execute(
+                    "INSERT INTO habit_reasons (habit_id, person_id, why) VALUES (?, ?, ?)",
+                    (habit_id, person_id, why),
+                )
 
     # Suggestions
 
@@ -649,7 +668,6 @@ def _habit(row: sqlite3.Row, rules: list[Rule]) -> Habit:
         row["cue"],
         row["small_step"],
         Topic(row["topic"]) if row["topic"] else None,
-        row["why"],
     )
 
 

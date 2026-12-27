@@ -200,3 +200,18 @@ def test_a_missed_habit_shows_why_it_is_worth_it(url: str, open_screen: OpenScre
 
     card(page, "Read").tap()
     expect(card(page, "Read").locator(".reason")).to_have_count(0)
+
+
+def test_a_reason_stays_on_the_persons_page(url: str, open_screen: OpenScreen) -> None:
+    wall = open_screen(f"{url}/screen/living-room")
+    page = open_screen(f"{url}/screen/living-room#person-2")
+    page.get_by_role("button", name="Would it help to write").tap()
+    page.get_by_label("Read").fill("To unwind")
+    page.get_by_role("button", name="Save").tap()
+
+    expect(card(page, "Read").locator(".reason").first).to_have_text("To unwind")
+    expect(page.get_by_role("button", name="Would it help to write")).to_have_count(0)
+    expect(page.get_by_role("button", name="Change why")).to_be_visible()
+    # Everyone does this habit, so the shared board shows the study instead.
+    expect(wall.locator(".board-habit", has_text="Read").locator(".reason")).to_contain_text("read")
+    expect(wall.get_by_text("To unwind")).to_have_count(0)

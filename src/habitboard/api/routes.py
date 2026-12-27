@@ -19,6 +19,7 @@ from habitboard.api.models import (
     HealthOut,
     ScreenIn,
     ScreenOut,
+    WhyIn,
 )
 from habitboard.auth import Auth
 from habitboard.service import BoardService, SetupRequiredError
@@ -105,6 +106,16 @@ def api_router(service: BoardService, live: LiveBoard, auth: Auth) -> APIRouter:
     ) -> None:
         """Correct how much was done on a day. Days older than a week need an admin."""
         service.set_amount(habit_id, person_id, day, body.amount, is_admin=is_admin(auth, request))
+
+    @router.put(
+        "/habits/{habit_id}/reasons/{person_id}",
+        tags=["habits"],
+        status_code=204,
+        responses=ERRORS,
+    )
+    def set_reason(habit_id: int, person_id: int, body: WhyIn) -> None:
+        """Say why a habit matters to someone. It is shown to them after a miss."""
+        service.set_reason(habit_id, person_id, body.why)
 
     @router.post(
         "/suggestions/{key}/accept", tags=["suggestions"], status_code=204, responses=ERRORS

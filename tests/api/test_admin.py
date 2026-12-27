@@ -243,7 +243,7 @@ def test_one_encouragement_per_person(admin: TestClient, clock: Clock) -> None:
 
 
 def test_every_missed_habit_has_its_reason(admin: TestClient, clock: Clock) -> None:
-    add_habit(admin, name="Read", why="To unwind")
+    add_habit(admin, name="Read")
     add_habit(admin, name="Walk", topic="nature")
     add_habit(admin, name="Walk", topic="none")
     new = board(admin)["habits"]
@@ -253,9 +253,48 @@ def test_every_missed_habit_has_its_reason(admin: TestClient, clock: Clock) -> N
 
     assert not any(p["was_missed"] for h in new for p in h["people"])
     assert all(p["was_missed"] for h in missed for p in h["people"])
-    assert missed[0]["why"] == "To unwind"
     assert [h["study"] and h["study"]["topic"] for h in missed] == ["reading", "nature", None]
     assert missed[0]["study"]["url"].startswith("https://")
+
+
+def test_each_person_has_their_own_reason(admin: TestClient) -> None:
+    ada, bo = (p["id"] for p in board(admin)["people"][:2])
+    shared, own = add_habit(admin, name="Read"), add_habit(admin, name="Walk", owner_id=ada)
+    admin.cookies.clear()  # Like marking a habit, this needs no password.
+
+    def write(habit: dict[str, Any], person: int, why: str) -> int:
+        path = f"/api/v1/habits/{habit['id']}/reasons/{person}"
+        return admin.put(path, json={"why": why}).status_code
+
+    assert write(shared, ada, " To unwind ") == write(shared, bo, "To learn") == 204
+    assert write(own, bo, "Not mine") == 409
+    assert write(own, 99, "Nobody") == write({"id": 99}, ada, "Nothing") == 404
+    assert write(own, ada, "x" * 81) == 422
+    assert [p["why"] for p in board(admin)["habits"][0]["people"]][:2] == ["To unwind", "To learn"]
+
+    assert write(shared, ada, "") == 204
+    assert [p["why"] for p in board(admin)["habits"][0]["people"]][:2] == ["", "To learn"]
+
+
+def test_asks_for_a_reason_only_after_a_few_misses(admin: TestClient, clock: Clock) -> None:
+    ada = board(admin)["people"][0]["id"]
+    read, _ = add_habit(admin, name="Read"), add_habit(admin, name="Walk")
+
+    def asked() -> list[str]:
+        return [
+            h["name"]
+            for h in board(admin)["habits"]
+            for p in h["people"]
+            if p["person_id"] == ada and p["ask_why"]
+        ]
+
+    clock.now += timedelta(days=2)
+    assert asked() == []
+    clock.now += timedelta(days=1)
+    assert asked() == ["Read"]  # One at a time
+
+    admin.put(f"/api/v1/habits/{read['id']}/reasons/{ada}", json={"why": "To unwind"})
+    assert asked() == ["Walk"]
 
 
 def test_the_form_can_look_up_a_study(admin: TestClient) -> None:

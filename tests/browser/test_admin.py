@@ -88,7 +88,7 @@ def test_choosing_what_research_says(
     expect(page.get_by_text("No study will be shown")).to_be_visible()
 
     page.get_by_label("Name", exact=True).fill("Walk the dog")
-    page.get_by_label("Why does it matter to you?").fill("Fresh air together")
+    page.get_by_label("Name", exact=True).press("Tab")
     expect(page.get_by_role("link", name="Lancet Public Health")).to_be_visible()
     page.get_by_label("What research says").select_option("Time outdoors")
     expect(page.get_by_role("link", name="Scientific Reports")).to_be_visible()
@@ -96,7 +96,6 @@ def test_choosing_what_research_says(
 
     page.get_by_role("button", name="Walk the dog").first.tap()
     expect(page.get_by_label("What research says")).to_have_value("nature")
-    expect(page.get_by_label("Why does it matter to you?")).to_have_value("Fresh air together")
 
 
 def test_managing_people_and_screens(

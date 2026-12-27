@@ -233,7 +233,6 @@ def admin_router(admin: AdminService, auth: Auth) -> APIRouter:
                 body.cue,
                 body.small_step,
                 body.topic,
-                body.why,
             )
         )
 
@@ -263,7 +262,6 @@ def admin_router(admin: AdminService, auth: Auth) -> APIRouter:
                 body.cue,
                 body.small_step,
                 body.topic,
-                body.why,
             )
         )
 

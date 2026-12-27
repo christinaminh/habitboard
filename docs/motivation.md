@@ -31,7 +31,12 @@ After a miss, a habit also shows why it is worth keeping: the person's own reaso
 one, and what a study found. The person's page shows this for every missed habit. The shared board
 shows one line, and only next to a message, so that it stays easy to scan. Phones leave it out there.
 
-The form asks early on why the habit matters. People make more progress on goals they
+Each person writes their own reasons, also for shared habits, and needs no password. Their page asks
+for one only after three misses in a row, about one habit at a time, because questions get in the way
+of starting a habit. For shared habits the board shows only the study, so personal reasons stay on
+personal pages. Anyone on the home network can open those pages.
+
+People make more progress on goals they
 [chose for their own reasons](https://pubmed.ncbi.nlm.nih.gov/18705645/) than on goals they feel
 pushed into, and [most of all with a plan](https://pubmed.ncbi.nlm.nih.gov/12088128/) for when to
 act, which is what "Right after what?" is for. Thinking about what matters to you alongside health

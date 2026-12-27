@@ -126,9 +126,14 @@ class HabitItem(Item):
     cue: str = Field(max_length=40)
     small_step: str = Field(max_length=40)
     topic: Topic | None
-    why: str = Field(max_length=80)
     archived_on: date | None
     rules: list[RuleItem] = Field(min_length=1)
+
+
+class ReasonItem(Item):
+    habit_id: Id
+    person_id: Id
+    why: str = Field(min_length=1, max_length=80)
 
 
 class CompletionItem(Item):
@@ -157,6 +162,7 @@ class Export(Item):
     people: list[PersonItem]
     images: dict[ImageId, Annotated[str, AfterValidator(_image)]]
     habits: list[HabitItem]
+    reasons: list[ReasonItem]
     completions: list[CompletionItem]
     screens: list[ScreenItem]
 
@@ -172,9 +178,12 @@ class Export(Item):
         used = [habit.owner_id for habit in self.habits]
         used += [screen.default_person_id for screen in self.screens]
         used += [item.person_id for item in self.completions]
+        used += [item.person_id for item in self.reasons]
         if missing := {item for item in used if item is not None} - people:
             raise ValueError(f"unknown people: {sorted(missing)}")
-        if unknown := {item.habit_id for item in self.completions} - habits:
+        used_habits = [item.habit_id for item in self.completions]
+        used_habits += [item.habit_id for item in self.reasons]
+        if unknown := set(used_habits) - habits:
             raise ValueError(f"unknown habits: {sorted(unknown)}")
         return self
 
@@ -196,8 +205,8 @@ def export_household(database: Database, app_version: str, now: datetime) -> Exp
             "ORDER BY sort_order, id"
         )
         habits = rows(
-            "SELECT id, name, icon, owner_id, time_of_day, cue, small_step, topic, why, "
-            "archived_on FROM habits ORDER BY sort_order, id"
+            "SELECT id, name, icon, owner_id, time_of_day, cue, small_step, topic, archived_on "
+            " FROM habits ORDER BY sort_order, id"
         )
         return Export.model_validate(
             {
@@ -210,6 +219,10 @@ def export_household(database: Database, app_version: str, now: datetime) -> Exp
                     for item in rows("SELECT id, png FROM images")
                 },
                 "habits": [{**item, "rules": rules[item["id"]]} for item in habits],
+                "reasons": rows(
+                    "SELECT habit_id, person_id, why FROM habit_reasons "
+                    "ORDER BY habit_id, person_id"
+                ),
                 "completions": rows(
                     "SELECT id, habit_id, person_id, habit_day AS day, completed_at, amount, "
                     "cancelled_at FROM completions ORDER BY habit_day, completed_at, id"
@@ -243,8 +256,8 @@ def import_household(database: Database, data: Export) -> None:
     """Replace the household with an export, all or nothing. The admin password stays."""
     with database.write() as db:
         for table in (
-            "completions", "dismissed_suggestions", "habit_rules", "habits", "screens", "people",
-            "images", "household",
+            "completions", "dismissed_suggestions", "habit_reasons", "habit_rules", "habits",
+            "screens", "people", "images", "household",
         ):  # fmt: skip
             db.execute(f"DELETE FROM {table}")
         try:
@@ -280,14 +293,18 @@ def _insert(db: sqlite3.Connection, data: Export) -> None:
         ],
     )  # fmt: skip
     db.executemany(
-        "INSERT INTO habits (id, name, icon, owner_id, time_of_day, cue, small_step, topic, why, "
-        "archived_on, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO habits (id, name, icon, owner_id, time_of_day, cue, small_step, topic, "
+        "archived_on, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             (h.id, h.name, h.icon, h.owner_id, h.time_of_day, h.cue, h.small_step,
-             h.topic, h.why, _day(h.archived_on), order)
+             h.topic, _day(h.archived_on), order)
             for order, h in enumerate(data.habits)
         ],
     )  # fmt: skip
+    db.executemany(
+        "INSERT INTO habit_reasons (habit_id, person_id, why) VALUES (?, ?, ?)",
+        [(item.habit_id, item.person_id, item.why) for item in data.reasons],
+    )
     db.executemany(
         "INSERT INTO habit_rules (habit_id, effective_from, schedule, goal) VALUES (?, ?, ?, ?)",
         [

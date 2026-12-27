@@ -179,6 +179,11 @@ dialog {
 dialog::backdrop { background: #0008; }
 dialog h3 { margin: 0; }
 dialog .chips { justify-content: center; margin-top: 1rem; }
+.reasons label { display: grid; gap: .3rem; margin: .8rem 0; font-weight: 600; }
+.reasons input {
+  width: 100%; min-height: 3rem; padding: .5rem .8rem; border-radius: .7rem;
+  border: .1rem solid var(--line); background: var(--card); color: var(--ink); font: inherit;
+}
 .stepper { display: flex; align-items: center; justify-content: center; gap: 1.2rem; }
 .stepper output { min-width: 3.5rem; font-size: 2.2rem; font-weight: 700; text-align: center; }
 .stepper .chip { width: 4rem; font-size: 1.8rem; }

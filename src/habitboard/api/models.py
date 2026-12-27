@@ -194,6 +194,10 @@ class ProgressOut(BaseModel):
         description="A kind word to show, on at most one habit per person"
     )
     was_missed: bool = Field(description="Still to be done today, and missed the last time")
+    why: str = Field(description="Why it matters to them, in their own words")
+    ask_why: bool = Field(
+        description="Missed a few times in a row without a reason. At most one habit per person"
+    )
     recent: list[DayOut] = Field(description="The last 7 days, ending today")
     completions: list[CompletionOut] = Field(description="Today's completions, oldest first")
 
@@ -209,6 +213,8 @@ class ProgressOut(BaseModel):
             consistency=ConsistencyOut.of(item.consistency),
             encouragement=item.encouragement,
             was_missed=item.was_missed,
+            why=item.why,
+            ask_why=item.ask_why,
             recent=[DayOut(day=day, status=status) for day, status in item.recent],
             completions=[CompletionOut.of(c) for c in item.completions],
         )
@@ -224,7 +230,6 @@ class HabitOut(BaseModel):
     time_of_day: TimeOfDay
     cue: str = Field(description="What it follows, such as After breakfast")
     small_step: str = Field(description="The smallest version that still counts, such as One page")
-    why: str = Field(description="Why it matters, in the household's own words")
     study: StudyOut | None = Field(description="To show after a miss")
     schedule: ScheduleModel
     goal: GoalModel
@@ -242,7 +247,6 @@ class HabitOut(BaseModel):
             time_of_day=item.habit.time_of_day,
             cue=item.habit.cue,
             small_step=item.habit.small_step,
-            why=item.habit.why,
             study=StudyOut.of(item.habit.study_topic),
             schedule=schedule_out(item.rule.schedule),
             goal=goal_out(item.rule.goal),
@@ -383,6 +387,12 @@ class HabitHistoryOut(BaseModel):
                 for d in item.days
             ],
         )
+
+
+class WhyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    why: str = Field(max_length=80, description="In their own words. Empty removes it")
 
 
 class AmountIn(BaseModel):

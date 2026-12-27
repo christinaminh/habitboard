@@ -58,6 +58,7 @@ def test_a_round_trip_changes_nothing(full: Store, tmp_path: Path) -> None:
             replace(item, sort_order=0) for item in old
         ]
     assert other.daily_totals() == full.daily_totals()
+    assert other.reasons() == full.reasons() != {}
     assert other.image(IMAGE) == PNG
     assert other.password_hash() == "other secret"
     assert (tmp_path / copy).exists()

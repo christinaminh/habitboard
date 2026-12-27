@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from threading import Lock
 
 from habitboard.core.days import BACKFILL_DAYS, can_edit
-from habitboard.core.encouragement import Encouragement, encourage, was_missed
+from habitboard.core.encouragement import ASK_WHY_AFTER, Encouragement, encourage, missed_in_a_row
 from habitboard.core.habits import Completion, Habit, Paused, Rule
 from habitboard.core.household import Household, Person
 from habitboard.core.screens import Screen
@@ -58,6 +58,10 @@ class Progress:
     """Set for at most one habit per person, so that it stays welcome."""
     was_missed: bool
     """Still to be done today, and missed the last time."""
+    why: str
+    """Why the habit matters to them, in their own words."""
+    ask_why: bool
+    """Missed a few times in a row without a reason. Set for at most one habit per person."""
     recent: list[tuple[date, DayStatus]]
     """The last 7 days, ending today."""
     completions: list[Completion]
@@ -145,6 +149,7 @@ class BoardService:
         people = self.store.people()
         habits = self.store.habits(include_archived=True)
         totals = self.store.daily_totals()
+        reasons = self.store.reasons()
         taps: dict[tuple[int, int], list[Completion]] = {}
         for tap in self.store.completions(first=today, last=today):
             taps.setdefault((tap.habit_id, tap.person_id), []).append(tap)
@@ -163,10 +168,11 @@ class BoardService:
                 own_totals = totals.get(key, Counter())
                 history.append((own, own_totals))
                 if not habit.archived_on and own.is_active_on(today):
-                    item = _progress(own, person, own_totals, taps.get(key, []), today)
+                    why = reasons.get(key, "")
+                    item = _progress(own, person, own_totals, taps.get(key, []), today, why)
                     mine.append(item)
                     habit_ids.append(habit.id)
-            mine = _with_one_encouragement(mine)
+            mine = _with_one_question(_with_one_encouragement(mine))
             for habit_id, item in zip(habit_ids, mine, strict=True):
                 progress[habit_id].append(item)
             summaries.append(_person_today(person, mine, person_streak(history, today)))
@@ -290,6 +296,11 @@ class BoardService:
         self.store.set_amount(habit_id, person_id, day, amount, self._now())
         self.changed()
 
+    def set_reason(self, habit_id: int, person_id: int, why: str) -> None:
+        """Save why a habit matters to someone, or remove it if `why` is empty."""
+        self.store.set_reason(habit_id, person_id, why)
+        self.changed()
+
     def add_screen(self, name: str, default_person_id: int | None) -> Screen:
         self.household()
         screen = self.store.add_screen(name, default_person_id)
@@ -321,9 +332,15 @@ def _is_open(habit: Habit, day: date) -> bool:
 
 
 def _progress(
-    habit: Habit, person: Person, totals: Counter[date], taps: list[Completion], today: date
+    habit: Habit,
+    person: Person,
+    totals: Counter[date],
+    taps: list[Completion],
+    today: date,
+    why: str,
 ) -> Progress:
     days = [today - timedelta(days=n) for n in reversed(range(BACKFILL_DAYS))]
+    missed = missed_in_a_row(habit, totals, today)
     return Progress(
         person.id,
         totals[today],
@@ -333,7 +350,9 @@ def _progress(
         habit_streak(habit, totals, today),
         consistency(habit, totals, today),
         encourage(habit, totals, today),
-        was_missed(habit, totals, today),
+        missed > 0,
+        why,
+        missed >= ASK_WHY_AFTER and not why,
         [(day, day_status(habit, day, totals, today)) for day in days],
         taps,
     )
@@ -349,6 +368,11 @@ def _with_one_encouragement(habits: list[Progress]) -> list[Progress]:
     return [
         item if n == chosen else replace(item, encouragement=None) for n, item in enumerate(habits)
     ]
+
+
+def _with_one_question(habits: list[Progress]) -> list[Progress]:
+    first = next((n for n, item in enumerate(habits) if item.ask_why), None)
+    return [replace(item, ask_why=n == first) for n, item in enumerate(habits)]
 
 
 def _person_today(person: Person, habits: list[Progress], streak: Streak) -> PersonToday:

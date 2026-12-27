@@ -10,6 +10,8 @@ from habitboard.core.habits import Habit
 from habitboard.core.streaks import Outcome, Totals, periods
 
 STUCK_AFTER = 7
+ASK_WHY_AFTER = 3
+"""Not sooner, because questions get in the way of starting a habit."""
 NEW_FOR = timedelta(days=7)
 
 
@@ -40,9 +42,9 @@ def encourage(habit: Habit, totals: Totals, today: date) -> Encouragement | None
     return Encouragement.NEW if today - habit.started_on < NEW_FOR else None
 
 
-def was_missed(habit: Habit, totals: Totals, today: date) -> bool:
-    """Whether a habit that is still to be done today was missed the last time."""
-    return _is_waiting(habit, totals, today) and _last_misses(habit, totals, today)[0] > 0
+def missed_in_a_row(habit: Habit, totals: Totals, today: date) -> int:
+    """Return how often a habit that is still to be done today was missed since it was done."""
+    return _last_misses(habit, totals, today)[0] if _is_waiting(habit, totals, today) else 0
 
 
 def _is_waiting(habit: Habit, totals: Totals, today: date) -> bool:

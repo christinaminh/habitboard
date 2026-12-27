@@ -55,7 +55,7 @@ def load_demo(
     ]
     cues = {"Stretch": "After waking up", "Read 20 minutes": "After dinner"}
     small = {"Stretch": "One stretch", "Read 20 minutes": "One page"}
-    why = {"Practice guitar": "To play at the summer party"}
+    why = {("Practice guitar", bo): "To play at the summer party", ("Stretch", bo): "A calmer back"}
     # What has been done so far today
     now_done = {
         ("Drink water", ada): 5,
@@ -78,9 +78,10 @@ def load_demo(
             time_of_day=part,
             cue=cues.get(name, ""),
             small_step=small.get(name, ""),
-            why=why.get(name, ""),
         )
         for person in [owner] if owner else [ada, bo, kit]:
+            if reason := why.get((name, person)):
+                store.set_reason(habit.id, person, reason)
             for offset in range(HISTORY_DAYS):
                 day = start + timedelta(days=offset)
                 if isinstance(schedule, Weekdays) and day.weekday() not in schedule.days:

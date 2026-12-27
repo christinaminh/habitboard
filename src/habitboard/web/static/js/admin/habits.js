@@ -115,9 +115,6 @@ async function editor(app, habit, board) {
   const smallStep = h('input', {
     value: habit?.small_step ?? '', maxlength: 40, autocomplete: 'off', placeholder: t('small_step_example'),
   });
-  const why = h('input', {
-    value: habit?.why ?? '', maxlength: 80, autocomplete: 'off', placeholder: t('why_own_example'),
-  });
   const topic = h('select', {onchange: () => showStudy()});
   const finding = h('p', {class: 'muted'});
   let studies = [];
@@ -196,7 +193,6 @@ async function editor(app, habit, board) {
     time_of_day: time,
     cue: cue.value,
     small_step: smallStep.value,
-    why: why.value,
     topic: topic.value || null,
     schedule: {kind, ...kind === 'weekdays' && {days: [...days].sort()}, ...kind === 'times_per_week' && {times}},
     goal: counts.checked
@@ -218,7 +214,6 @@ async function editor(app, habit, board) {
     habit ? group(t('for_whom'), h('p', {}, ownerName), h('small', {}, t('owner_fixed')))
       : group(t('for_whom'), choice([[null, t('everyone')], ...board.people.map(p => [p.id, p.name])], owner,
         value => { owner = value; }), h('small', {}, t('shared_hint'))),
-    field(t('why_own'), why, t('why_own_hint')),
     group(t('how_often'), choice([
       ['daily', t('every_day')], ['weekdays', t('certain_days')], ['times_per_week', t('times_a_week')],
     ], kind, value => { kind = value; showSchedule(); }), dayPicker, timesPicker),

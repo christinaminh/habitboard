@@ -63,6 +63,7 @@ def test_upgrade_keeps_data_and_matches_a_new_install(
     joined = date(2026, 6, 2) if dump.stem >= "v0003" else None
     assert [p.joined_on for p in store.people()] == [None, joined]
     assert store.password_hash() == ("hash" if dump.stem >= "v0004" else None)
+    assert store.reasons() == ({(1, 1): "To feel well"} if dump.stem >= "v0006" else {})
     if dump.stem >= "v0002":
         assert store.screens() == [Screen(1, "kitchen", "Kitchen", 1, 90)]
 

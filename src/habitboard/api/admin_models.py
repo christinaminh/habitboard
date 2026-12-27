@@ -160,7 +160,6 @@ class HabitEdit(In):
     topic: Topic | None = Field(
         default=None, description="Which study to show after a miss. Null finds it from the name"
     )
-    why: str = Field(default="", max_length=80, description="Why it matters, in your own words")
     schedule: ScheduleModel
     goal: GoalModel
 
@@ -203,7 +202,6 @@ class AdminHabitOut(BaseModel):
     cue: str
     small_step: str
     topic: Topic | None
-    why: str
     schedule: ScheduleModel
     goal: GoalModel
     started_on: date
@@ -221,7 +219,6 @@ class AdminHabitOut(BaseModel):
             cue=item.cue,
             small_step=item.small_step,
             topic=item.topic,
-            why=item.why,
             schedule=schedule_out(latest.schedule),
             goal=goal_out(latest.goal),
             started_on=item.started_on,

@@ -92,8 +92,8 @@ function encouragement(board, habit, progress) {
   return choices[(Date.parse(board.day) / 86_400_000 + habit.id) % choices.length];
 }
 
-/** Why the habit is worth it: the person's own words, then what a study found. */
-function reasons({why, study}) {
+/** Why the habit is worth it: the person's own words if given, then what a study found. */
+function reasons({study}, why) {
   return [why, study && t('study', {finding: t(`why_${study.topic}`), source: study.source})]
     .filter(Boolean).map(text => h('span', {class: 'reason'}, text));
 }
@@ -111,6 +111,8 @@ function personHead(person, actions) {
 
 function boardRow(habit, board, actions) {
   const isShared = habit.people.length > 1;
+  // Reasons for a shared habit are personal, so they stay on each person's page.
+  const isOwn = habit.owner_id !== null;
   const isFinished = habit.people.every(item => markState(habit, item));
   const details = [habit.cue, targetText(habit), isShared && isFinished && t('everyone_did_it')]
     .filter(Boolean).join(' · ');
@@ -125,7 +127,7 @@ function boardRow(habit, board, actions) {
         h('strong', {}, habit.name),
         details && h('span', {class: 'muted'}, details),
         kind && h('span', {class: 'encouragement'}, kind),
-        ...missed ? reasons(habit).slice(0, 1) : [])),
+        ...missed ? reasons(habit, isOwn && habit.people[0].why).slice(0, 1) : [])),
     h('div', {class: 'cells'}, ...board.people.map(person => {
       const progress = habit.people.find(item => item.person_id === person.id);
       return progress ? cell(habit, progress, person, actions) : h('span');
@@ -236,7 +238,12 @@ export function personView(board, person, actions) {
   const later = own.filter(({progress}) => !isOpen(progress));
   const section = (title, items) => items.length ? [
     h('h3', {}, title),
-    h('div', {class: 'habits'}, ...items.map(item => habitCard(item, board, actions))),
+    h('div', {class: 'habits'}, ...items.flatMap(item => [
+      habitCard(item, board, actions),
+      item.progress.ask_why && h('button', {
+        class: 'plain', 'data-key': 'ask-why', onclick: () => actions.askReasons(person, [item]),
+      }, t('reasons_ask')),
+    ]).filter(Boolean)),
   ] : [];
   return [
     h('div', {class: 'person-page', style: colors(person.color)},
@@ -246,7 +253,7 @@ export function personView(board, person, actions) {
       ...byTimeOfDay(open, ({habit}) => habit)
         .flatMap(([title, items]) => section(title ?? t('today'), items)),
       ...section(t('not_due'), later),
-      own.length ? streaks(person, own) : null),
+      own.length ? streaks(person, own, actions) : null),
   ];
 }
 
@@ -287,7 +294,7 @@ function habitCard({habit, progress}, board, actions) {
     h('strong', {}, habit.name),
     details && h('span', {class: 'muted'}, details),
     kind && h('span', {class: 'encouragement'}, kind),
-    ...progress.was_missed ? reasons(habit) : []),
+    ...progress.was_missed ? reasons(habit, progress.why) : []),
   mark(habit, progress));
   const minus = isCount && progress.amount > 0 ? h('button', {
     class: 'minus', 'data-key': `minus-${habit.id}`,
@@ -297,7 +304,8 @@ function habitCard({habit, progress}, board, actions) {
   return h('div', {class: `habit ${markState(habit, progress)}`}, card, minus);
 }
 
-function streaks(person, items) {
+function streaks(person, items, actions) {
+  const written = items.filter(({progress}) => progress.why);
   return h('section', {class: 'streaks'},
     h('h3', {}, t('streaks')),
     h('p', {class: 'muted'}, t('streak_all', {streak: streakText(person.streak)})),
@@ -305,7 +313,10 @@ function streaks(person, items) {
       h('span', {class: 'streak-name'}, h('strong', {}, habit.name),
         h('span', {class: 'muted'}, consistencyText(progress), ' · ', streakText(progress.streak))),
       recentDays(progress))),
-    h('a', {class: 'plain', href: `#history-${person.id}`}, t('see_history')));
+    h('a', {class: 'plain', href: `#history-${person.id}`}, t('see_history')),
+    written.length ? h('button', {
+      class: 'plain', 'data-key': 'reasons', onclick: () => actions.askReasons(person, written),
+    }, t('reasons_change')) : null);
 }
 
 function recentDays({recent}) {

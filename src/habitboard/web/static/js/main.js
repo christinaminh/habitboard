@@ -1,6 +1,7 @@
 import * as api from './api.js';
 import {h} from './dom.js';
 import * as history from './history.js';
+import {askReasons} from './reasons.js';
 import {formatTime, loadStrings, setLocale, t} from './i18n.js';
 import {connect} from './live.js';
 import * as views from './views.js';
@@ -240,6 +241,10 @@ const actions = {
     } catch {
       toast(t('error_save'));
     }
+  },
+
+  askReasons(person, own) {
+    askReasons(person, own, toast);
   },
 
   async takeAway(habit, progress) {
