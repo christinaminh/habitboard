@@ -32,7 +32,3 @@ export function formatTime(moment, timeZone) {
   return new Intl.DateTimeFormat(locale, {hour: 'numeric', minute: '2-digit', timeZone})
     .format(moment);
 }
-
-export function formatList(items) {
-  return new Intl.ListFormat('en', {type: 'conjunction'}).format(items);
-}

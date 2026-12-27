@@ -113,54 +113,56 @@ async function save(change, send) {
   }
 }
 
-function setAmount(habit, amount) {
-  habit.amount = amount;
-  const wasDone = habit.status === 'done';
-  const isDone = amount >= habit.goal.target;
-  if (wasDone === isDone) return;
-  habit.status = isDone ? 'done' : 'pending';
-  habit.recent.at(-1).status = habit.status;
+/** One person's progress with a habit on the current board, which may have been refreshed. */
+function find(habitId, personId) {
+  const habit = board.habits.find(item => item.id === habitId);
+  const progress = habit?.people.find(item => item.person_id === personId);
+  return progress ? {habit, progress} : null;
 }
 
-function add(habit, personId) {
+function setAmount({goal}, progress, amount) {
+  progress.amount = amount;
+  const wasDone = progress.status === 'done';
+  const isDone = amount >= goal.target;
+  if (wasDone === isDone) return;
+  progress.status = isDone ? 'done' : 'pending';
+  progress.done_this_week += isDone ? 1 : -1;
+  progress.recent.at(-1).status = progress.status;
+}
+
+const personName = id => board.people.find(p => p.id === id)?.name ?? '';
+
+function add(habit, progress) {
   const id = api.newId();
   const saved = [id];
   const day = board.day;
+  const {person_id} = progress;
+  const names = {habit: habit.name, person: personName(person_id)};
   toast(habit.goal.kind === 'count'
-    ? t('toast_added', {habit: habit.name, amount: habit.amount + 1, target: habit.goal.target})
-    : t('toast_done', {habit: habit.name}), () => remove(habit.id, saved));
+    ? t('toast_added', {...names, amount: progress.amount + 1, target: habit.goal.target})
+    : t('toast_done', names), () => remove(habit.id, person_id, saved));
   return save(() => {
-    habit.completions.push({id, habit_id: habit.id, person_id: personId, day, amount: 1});
-    setAmount(habit, habit.amount + 1);
+    progress.completions.push({id, habit_id: habit.id, person_id, day, amount: 1});
+    setAmount(habit, progress, progress.amount + 1);
   }, async () => {
-    const result = await api.complete({id, habit_id: habit.id, person_id: personId, day});
+    const result = await api.complete({id, habit_id: habit.id, person_id, day});
     saved[0] = result.body.id; // Another screen may have marked the same habit first.
     return result.revision;
   });
 }
 
-function remove(habitId, ids) {
-  const habit = board.habits.find(item => item.id === habitId);
-  if (!habit) return;
-  toast(t('toast_undone', {habit: habit.name}));
+function remove(habitId, personId, ids) {
+  const found = find(habitId, personId);
+  if (!found) return;
+  const {habit, progress} = found;
+  toast(t('toast_undone', {habit: habit.name, person: personName(personId)}));
   return save(() => {
-    const removed = habit.completions.filter(c => ids.includes(c.id));
-    habit.completions = habit.completions.filter(c => !ids.includes(c.id));
-    setAmount(habit, habit.amount - removed.reduce((sum, c) => sum + c.amount, 0));
+    const removed = progress.completions.filter(c => ids.includes(c.id));
+    progress.completions = progress.completions.filter(c => !ids.includes(c.id));
+    setAmount(habit, progress, progress.amount - removed.reduce((sum, c) => sum + c.amount, 0));
   }, async () => {
     const results = await Promise.all(ids.map(id => api.undo(id)));
     return Math.max(...results.map(result => result.revision));
-  });
-}
-
-function askWho(habit) {
-  const dialog = el('picker');
-  return new Promise(resolve => {
-    const pick = id => { dialog.close(); resolve(id); };
-    dialog.replaceChildren(...views.picker(habit, board.people, {pick}));
-    dialog.oncancel = () => resolve(null);
-    dialog.onclick = event => { if (event.target === dialog) pick(null); };
-    dialog.showModal();
   });
 }
 
@@ -189,28 +191,24 @@ const actions = {
     }
   },
 
-  async tap(habit) {
+  async tap(habit, progress) {
     if (habit.goal.kind === 'checkbox') {
       // A bouncing finger would otherwise mark a habit done and undo it again.
       const now = performance.now();
-      if (now - (lastTap.get(habit.id) ?? -Infinity) < DOUBLE_TAP_MS) return;
-      lastTap.set(habit.id, now);
-      if (habit.status === 'done') {
-        await remove(habit.id, habit.completions.map(c => c.id));
+      const key = `${habit.id}-${progress.person_id}`;
+      if (now - (lastTap.get(key) ?? -Infinity) < DOUBLE_TAP_MS) return;
+      lastTap.set(key, now);
+      if (progress.status === 'done') {
+        await remove(habit.id, progress.person_id, progress.completions.map(c => c.id));
         return;
       }
     }
-    let personId = habit.owner_id ?? selected();
-    if (personId === 'everyone') personId = await askWho(habit);
-    // The board may have been refreshed while someone was choosing.
-    const current = board.habits.find(item => item.id === habit.id);
-    if (personId !== null && current) await add(current, personId);
+    await add(habit, progress);
   },
 
-  async takeAway(habit) {
-    const mine = habit.completions.filter(c => c.person_id === selected());
-    const last = (mine.length ? mine : habit.completions).at(-1);
-    if (last) await remove(habit.id, [last.id]);
+  async takeAway(habit, progress) {
+    const last = progress.completions.at(-1);
+    if (last) await remove(habit.id, progress.person_id, [last.id]);
   },
 };
 
@@ -243,8 +241,6 @@ function restartIdleTimer() {
   clearTimeout(idleTimer);
   if (!screen()) return;
   idleTimer = setTimeout(() => {
-    if (el('picker').open) el('picker').dispatchEvent(new Event('cancel'));
-    if (el('picker').open) el('picker').close();
     if (location.hash) history.replaceState(null, '', location.pathname);
     el('main').scrollTop = 0;
     render();

@@ -1,6 +1,6 @@
 /** Builds the page from the board's state. Every tap goes back through `actions`. */
 import {check, h, ring, textOn} from './dom.js';
-import {formatDay, formatList, formatTime, t} from './i18n.js';
+import {formatDay, formatTime, t} from './i18n.js';
 
 const colors = color => ({'--person': color, '--on-person': textOn(color)});
 
@@ -31,14 +31,99 @@ export function tabs(board, selected, actions) {
   ];
 }
 
+/** Everyone's tasks: a row for each habit and a column for each person. */
 export function overview(board, screen, actions) {
-  const shared = board.habits.filter(habit => habit.owner_id === null);
+  const rows = board.habits.filter(habit => habit.people.some(isOpen));
+  const shared = rows.filter(habit => habit.owner_id === null);
+  const personal = rows.filter(habit => habit.owner_id !== null);
+  const both = shared.length > 0 && personal.length > 0;
   return [
-    h('div', {class: 'people-grid'}, ...board.people.map(p => personCard(p, actions))),
-    ...section(t('shared'), shared, board, null, actions),
+    h('div', {class: 'board', style: {'--people': board.people.length}},
+      h('div', {class: 'board-row board-head'}, h('span', {class: 'board-name'}),
+        h('div', {class: 'cells'}, ...board.people.map(p => personHead(p, actions)))),
+      both ? h('h3', {}, t('shared')) : null,
+      ...shared.map(habit => boardRow(habit, board.people, actions)),
+      both ? h('h3', {}, t('personal')) : null,
+      ...personal.map(habit => boardRow(habit, board.people, actions)),
+      rows.length ? null : h('p', {class: 'muted'}, t('nothing_due'))),
     h('button', {class: 'plain', 'data-key': 'change-screen', onclick: actions.chooseScreen},
       screen ? t('this_screen', {name: screen.name}) : t('no_screen')),
   ];
+}
+
+function personHead(person, actions) {
+  const {done_today: done, due_today: due} = person;
+  return h('button', {
+    class: 'person-head', style: colors(person.color), 'data-key': `head-${person.id}`,
+    'aria-label': `${person.name}: ${progressText(person)}`,
+    onclick: () => actions.select(person.id),
+  },
+  h('span', {class: 'ring-box'}, ring(due ? done / due : 0), avatar(person)),
+  h('span', {class: 'tab-name'}, person.name));
+}
+
+function boardRow(habit, people, actions) {
+  return h('div', {class: 'board-row board-habit'},
+    h('span', {class: 'board-name'},
+      h('span', {class: 'habit-icon', 'aria-hidden': 'true'}, habit.icon || '•'),
+      h('span', {class: 'habit-text'},
+        h('strong', {}, habit.name),
+        targetText(habit) && h('span', {class: 'muted'}, targetText(habit)))),
+    h('div', {class: 'cells'}, ...people.map(person => {
+      const progress = habit.people.find(item => item.person_id === person.id);
+      return progress ? cell(habit, progress, person, actions) : h('span');
+    })));
+}
+
+function cell(habit, progress, person, actions) {
+  return h('button', {
+    class: `cell ${markState(habit, progress)}`, style: colors(person.color),
+    'data-key': `cell-${habit.id}-${person.id}`,
+    'aria-label': t('cell', {
+      habit: habit.name, person: person.name,
+      status: progressDetails(habit, progress) || t(`status_${progress.status}`),
+    }),
+    'aria-pressed': habit.goal.kind === 'count' ? undefined : String(progress.status === 'done'),
+    onclick: () => actions.tap(habit, progress),
+  }, mark(habit, progress));
+}
+
+/** Due today, or a weekly habit that can be done any day. */
+const isOpen = progress => progress.due_today || progress.status !== 'not_due' || isWeekMet(progress);
+const isWeekMet = progress => progress.status === 'not_due' && progress.done_this_week > 0;
+
+function markState(habit, progress) {
+  if (progress.status === 'done') return 'is-done';
+  return isWeekMet(progress) ? 'is-met' : '';
+}
+
+/** A ring that fills up, with the numbers inside, or a check mark. */
+function mark(habit, progress) {
+  const {goal, schedule} = habit;
+  const done = progress.status === 'done' || isWeekMet(progress);
+  const [amount, target] = goal.kind === 'count' ? [progress.amount, goal.target]
+    : schedule.kind === 'times_per_week' ? [progress.done_this_week, schedule.times] : [0, 1];
+  return h('span', {class: 'mark'}, ring(done ? 1 : amount / target),
+    done ? check() : target > 1
+      ? h('span', {class: 'fraction', 'aria-hidden': 'true'}, `${amount}/${target}`) : null);
+}
+
+/** What the habit asks for, or nothing if once a day. */
+function targetText({goal, schedule}) {
+  return [
+    goal.kind === 'count' && t('target_count', {target: goal.target, unit: goal.unit}),
+    schedule.kind === 'times_per_week' && t('target_week', {count: schedule.times}),
+  ].filter(Boolean).join(' · ');
+}
+
+/** How far along one person is, or nothing for a habit that is simply done or not. */
+function progressDetails({goal, schedule}, progress) {
+  return [
+    goal.kind === 'count'
+      && t('count', {amount: progress.amount, target: goal.target, unit: goal.unit}),
+    schedule.kind === 'times_per_week' && (progress.done_this_week >= schedule.times
+      ? t('week_met') : t('week_count', {done: progress.done_this_week, times: schedule.times})),
+  ].filter(Boolean).join(' · ');
 }
 
 /** Asks a new device which screen it is. Common rooms need no keyboard. */
@@ -86,49 +171,31 @@ export function chooser(board, slug, actions) {
   h('button', {class: 'primary'}, t('add_screen')))];
 }
 
+/** One person's tasks, then their streaks. */
 export function personView(board, person, actions) {
-  const own = board.habits.filter(habit => habit.owner_id === person.id);
-  const weekly = own.filter(h => !h.due_today && h.status === 'pending');
-  const later = own.filter(h => !h.due_today && h.status !== 'pending');
-  const shared = board.habits.filter(habit => habit.owner_id === null);
+  const own = board.habits.flatMap(habit => habit.people
+    .filter(progress => progress.person_id === person.id).map(progress => ({habit, progress})));
+  const today = own.filter(({progress}) => progress.due_today);
+  const weekly = own.filter(({progress}) => !progress.due_today && progress.status === 'pending');
+  const later = own.filter(({progress}) => !progress.due_today && progress.status !== 'pending');
+  const section = (title, items) => items.length ? [
+    h('h3', {}, title),
+    h('div', {class: 'habits'}, ...items.map(item => habitCard(item, actions))),
+  ] : [];
   return [
-    h('div', {class: 'person-summary', style: colors(person.color)},
-      avatar(person), h('h2', {}, person.name), h('p', {}, progressText(person)),
-      h('p', {class: 'muted'}, streakText(person.streak))),
-    own.length ? null : h('p', {class: 'muted'}, t('no_habits')),
-    ...section(t('today'), own.filter(habit => habit.due_today), board, person, actions),
-    ...section(t('this_week'), weekly, board, person, actions),
-    ...section(t('shared'), shared, board, person, actions),
-    ...section(t('not_due'), later, board, person, actions),
+    h('div', {class: 'person-page', style: colors(person.color)},
+      h('div', {class: 'person-summary'},
+        avatar(person), h('h2', {}, person.name), h('p', {}, progressText(person))),
+      own.length ? null : h('p', {class: 'muted'}, t('no_habits')),
+      ...section(t('today'), today),
+      ...section(t('this_week'), weekly),
+      ...section(t('not_due'), later),
+      own.length ? streaks(person, own) : null),
   ];
 }
 
 export function message(title, text) {
   return [h('div', {class: 'message'}, h('h2', {}, title), h('p', {}, text))];
-}
-
-export function picker(habit, people, actions) {
-  return [
-    h('p', {class: 'muted'}, t('who_habit', {icon: habit.icon, habit: habit.name})),
-    h('h2', {}, t('who')),
-    h('div', {class: 'picker-people'}, ...people.map(p => h('button', {
-      class: 'picker-person', style: colors(p.color), onclick: () => actions.pick(p.id),
-    }, avatar(p), p.name))),
-    h('button', {class: 'plain', onclick: () => actions.pick(null)}, t('cancel')),
-  ];
-}
-
-function personCard(person, actions) {
-  const fraction = person.due_today ? person.done_today / person.due_today : 0;
-  return h('button', {
-    class: 'person-card', style: colors(person.color), 'data-key': `card-${person.id}`,
-    onclick: () => actions.select(person.id),
-  },
-  h('span', {class: 'ring-box'}, ring(fraction), avatar(person)),
-  h('span', {class: 'card-text'},
-    h('strong', {}, person.name),
-    h('span', {}, progressText(person)),
-    h('span', {class: 'muted'}, streakText(person.streak))));
 }
 
 function progressText({done_today: done, due_today: due}) {
@@ -140,54 +207,42 @@ function streakText({current, unit}) {
   return current ? t(`streak_${unit}`, {count: current}) : t('no_streak');
 }
 
-function section(title, habits, board, person, actions) {
-  if (!habits.length) return [];
-  return [
-    h('h3', {}, title),
-    h('div', {class: 'habits'}, ...habits.map(habit => habitCard(habit, board, person, actions))),
-  ];
-}
-
-function habitCard(habit, board, person, actions) {
-  const {goal, schedule} = habit;
-  const isCount = goal.kind === 'count';
-  const done = habit.status === 'done';
-  const names = [...new Set(habit.completions.map(c => c.person_id))]
-    .map(id => board.people.find(p => p.id === id)?.name).filter(Boolean);
-  const details = [
-    isCount && t('count', {amount: habit.amount, target: goal.target, unit: goal.unit}),
-    schedule.kind === 'times_per_week' && (schedule.done_this_week >= schedule.times
-      ? t('week_met') : t('week_count', {done: schedule.done_this_week, times: schedule.times})),
-    habit.owner_id === null && names.length && t('done_by', {names: formatList(names)}),
-    habit.streak.current > 0 && streakText(habit.streak),
-  ].filter(Boolean);
+function habitCard({habit, progress}, actions) {
+  const isCount = habit.goal.kind === 'count';
+  const details = progressDetails(habit, progress);
   const card = h('button', {
     class: 'habit-main', 'data-key': `habit-${habit.id}`,
-    'aria-pressed': isCount ? undefined : String(done),
-    onclick: () => actions.tap(habit),
+    'aria-pressed': isCount ? undefined : String(progress.status === 'done'),
+    onclick: () => actions.tap(habit, progress),
   },
   h('span', {class: 'habit-icon', 'aria-hidden': 'true'}, habit.icon || '•'),
   h('span', {class: 'habit-text'},
     h('strong', {}, habit.name),
-    h('span', {class: 'muted'}, details.length ? details.join(' · ') : t('no_streak')),
-    recentDays(habit)),
-  h('span', {class: 'mark'}, ring(done ? 1 : habit.amount / goal.target),
-    done ? check() : isCount ? h('span', {class: 'plus', 'aria-hidden': 'true'}, '+') : null));
-  const minus = isCount && habit.amount > 0 ? h('button', {
+    details && h('span', {class: 'muted'}, details)),
+  mark(habit, progress));
+  const minus = isCount && progress.amount > 0 ? h('button', {
     class: 'minus', 'data-key': `minus-${habit.id}`,
     'aria-label': t('take_one_away', {habit: habit.name}),
-    onclick: () => actions.takeAway(habit),
+    onclick: () => actions.takeAway(habit, progress),
   }, '−') : null;
-  return h('div', {
-    class: `habit ${done ? 'is-done' : ''}`, style: person ? colors(person.color) : {},
-  }, card, minus);
+  return h('div', {class: `habit ${markState(habit, progress)}`}, card, minus);
 }
 
-function recentDays(habit) {
-  const days = habit.recent.map(({day, status}) => t('history_day', {
+function streaks(person, items) {
+  return h('section', {class: 'streaks'},
+    h('h3', {}, t('streaks')),
+    h('p', {class: 'muted'}, t('streak_all', {streak: streakText(person.streak)})),
+    ...items.map(({habit, progress}) => h('div', {class: 'streak-row'},
+      h('span', {class: 'streak-name'}, h('strong', {}, habit.name),
+        h('span', {class: 'muted'}, streakText(progress.streak))),
+      recentDays(progress))));
+}
+
+function recentDays({recent}) {
+  const days = recent.map(({day, status}) => t('history_day', {
     day: formatDay(day, {weekday: 'long'}), status: t(`status_${status}`),
   }));
   return h('span', {class: 'week', role: 'img', 'aria-label': t('history', {days: days.join(', ')})},
-    ...habit.recent.map(({day, status}) => h('i', {class: `day ${status}`},
+    ...recent.map(({day, status}) => h('i', {class: `day ${status}`},
       formatDay(day, {weekday: 'narrow'}))));
 }

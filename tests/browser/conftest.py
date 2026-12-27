@@ -34,7 +34,7 @@ def service(store: Store) -> BoardService:
     start = datetime.now(UTC).date() - timedelta(days=3)
     store.add_habit("Stretch", ada.id, Rule(start, Daily(), Checkbox()))
     store.add_habit("Water", ada.id, Rule(start, Daily(), Count(3, "glasses")), sort_order=1)
-    store.add_habit("Plants", None, Rule(start, Daily(), Checkbox()), sort_order=2)
+    store.add_habit("Read", None, Rule(start, Daily(), Checkbox()), sort_order=2)
     store.add_screen("Living room")
     store.add_screen("Bedroom", bo.id, idle_seconds=1)
     return BoardService(store)

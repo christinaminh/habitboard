@@ -8,7 +8,7 @@ export function h(tag, props = {}, ...children) {
       for (const [key, v] of Object.entries(value)) el.style.setProperty(key, v);
     } else el.setAttribute(name, value === true ? '' : value);
   }
-  el.append(...children.flat().filter(child => child !== null && child !== undefined));
+  el.append(...children.flat().filter(child => child !== null && child !== undefined && child !== ''));
   return el;
 }
 

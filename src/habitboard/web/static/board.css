@@ -51,9 +51,10 @@ h1 small { margin-left: .5rem; font-size: 1.1rem; font-weight: 400; color: var(-
 #main::-webkit-scrollbar { display: none; }
 h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 
-.people-grid, .habits { display: grid; gap: .6rem; }
-.people-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
-.habits { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
+.habits {
+  display: grid; gap: .6rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+}
 
 .avatar {
   display: grid; place-content: center; flex: none;
@@ -68,7 +69,7 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 .avatar.everyone i { width: .8rem; height: .8rem; border-radius: 50%; background: var(--person); }
 
 /* Rings and check marks */
-.ring { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
 .ring circle { fill: none; stroke-width: 3.5; }
 .ring-track { stroke: var(--line); }
 .ring-value {
@@ -81,16 +82,33 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
   stroke-linecap: round; stroke-linejoin: round;
 }
 
-/* Overview */
-.person-card {
-  display: flex; align-items: center; gap: 1rem;
-  min-height: 6rem; padding: .8rem 1rem; border-radius: 1rem;
-  background: var(--card); text-align: left;
+/* Everyone's tasks. If names and check marks don't fit side by side, the marks go below. */
+.board { max-width: 52rem; margin: 0 auto; }
+.board-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+  column-gap: .5rem; padding: .1rem .5rem .1rem .9rem;
 }
-.ring-box { position: relative; flex: none; width: 4.4rem; height: 4.4rem; }
-.ring-box .avatar { position: absolute; inset: .75rem; width: auto; height: auto; }
-.card-text { display: grid; }
-.card-text strong { font-size: 1.3rem; }
+.board-name { flex: 1 1 9.5rem; display: flex; align-items: center; gap: .7rem; min-width: 0; }
+.cells {
+  flex: 0 1 auto; display: grid; max-width: 100%;
+  grid-template-columns: repeat(var(--people), minmax(0, 4.2rem));
+}
+.board-head {
+  position: sticky; top: -.4rem; z-index: 1; padding-top: .4rem; padding-bottom: .1rem;
+  background: var(--bg);
+}
+.board-habit { min-height: 3.9rem; margin-bottom: .4rem; border-radius: 1rem; background: var(--card); }
+.board h3 { margin: .5rem 0 .3rem; }
+.person-head { display: grid; justify-items: center; gap: .1rem; min-width: 0; padding: 0; }
+.ring-box { position: relative; width: min(2.9rem, 92%); aspect-ratio: 1; }
+.ring-box .avatar {
+  position: absolute; inset: 15%; width: auto; height: auto; font-size: 1rem;
+}
+.cell { display: grid; place-items: center; min-width: 0; min-height: 3.7rem; padding: 0; }
+.cell .mark { width: min(3.1rem, 92%); height: auto; aspect-ratio: 1; }
+.cell.is-done .mark { border-radius: 50%; background: var(--person); color: var(--on-person); }
+.cell.is-done .ring circle { stroke: transparent; }
+.is-met .check { color: light-dark(var(--person), color-mix(in srgb, var(--person) 60%, white)); }
 
 /* One person */
 .person-summary {
@@ -99,7 +117,6 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 .person-summary .avatar { grid-row: span 2; width: 3.4rem; height: 3.4rem; font-size: 1.7rem; }
 .person-summary h2 { margin: 0; font-size: 1.4rem; line-height: 1.2; grid-column: 2; }
 .person-summary p { margin: 0; grid-column: 2; }
-.person-summary p + p { grid-column: 2; }
 
 /* Habits */
 .habit {
@@ -109,16 +126,16 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 .habit-main {
   flex: 1; min-width: 0;
   display: grid; grid-template-columns: 2.2rem minmax(0, 1fr) 3.2rem; align-items: center; gap: .8rem;
-  min-height: 5.4rem; padding: .7rem .9rem; text-align: left;
+  min-height: 4.6rem; padding: .6rem .9rem; text-align: left;
 }
-.habit-main:active, .person-card:active, .tab:active, .picker-person:active { opacity: .7; }
+.habit-main:active, .cell:active, .person-head:active, .tab:active { opacity: .7; }
 .habit-icon { font-size: 1.8rem; text-align: center; line-height: 1; }
 .habit-text { display: grid; gap: .1rem; min-width: 0; }
 .habit-text strong { font-size: 1.15rem; line-height: 1.2; overflow-wrap: anywhere; }
 .habit-text .muted { font-size: .9rem; }
 .mark { position: relative; display: grid; place-items: center; width: 3.2rem; height: 3.2rem; }
 .mark > * { grid-area: 1 / 1; }
-.plus { font-size: 1.7rem; line-height: 1; color: var(--muted); }
+.fraction { font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .minus {
   flex: none; width: 3.4rem; font-size: 1.8rem;
   border-left: .1rem solid var(--line); color: var(--muted);
@@ -128,9 +145,9 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 .habit.is-done .ring circle { stroke: currentColor; }
 
 /* The last 7 days. Shape shows the state as well as color. */
-.week { display: flex; gap: .25rem; margin-top: .25rem; }
+.week { display: flex; gap: .25rem; }
 .day {
-  display: grid; place-content: center; flex: 0 1 1.45rem; min-width: 0; aspect-ratio: 1;
+  display: grid; place-content: center; flex: none; width: 1.45rem; min-width: 0; aspect-ratio: 1;
   border-radius: 50%;
   font-size: .75rem; font-style: normal; font-weight: 600; line-height: 1;
 }
@@ -140,8 +157,15 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 }
 .day.pending { border: .12rem solid var(--muted); }
 .day.not_due { color: var(--muted); }
-.is-done .day { color: inherit; border-color: currentColor; }
-.is-done .day.done { background: var(--on-person); color: var(--person); }
+
+.streaks { margin-top: 2rem; }
+.streaks p { margin: 0 0 .4rem; }
+.streak-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: .3rem 1rem; padding: .5rem 0; border-top: .08rem solid var(--line);
+}
+.streak-name { display: grid; }
+.streak-name .muted { font-size: .9rem; }
 
 /* People tabs */
 #people {
@@ -174,21 +198,6 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
   background: var(--bg); color: var(--ink); font-weight: 700;
 }
 
-#picker {
-  width: min(30rem, calc(100vw - 2rem)); padding: 1.3rem; border: 0; border-radius: 1.3rem;
-  background: var(--card); color: var(--ink); text-align: center;
-}
-#picker::backdrop { background: #0009; }
-#picker p, #picker h2 { margin: 0 0 .4rem; }
-.picker-people {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: .6rem;
-  margin: 1rem 0;
-}
-.picker-person {
-  display: grid; justify-items: center; gap: .5rem; padding: 1rem .5rem;
-  border-radius: 1rem; background: var(--bg); font-weight: 700;
-}
-.picker-person .avatar { width: 4rem; height: 4rem; font-size: 2rem; }
 .plain { width: 100%; min-height: 3.2rem; border-radius: .8rem; color: var(--muted); }
 
 .message { display: grid; place-content: center; min-height: 80vh; text-align: center; }
@@ -197,7 +206,6 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
   h1 small { display: block; margin: .1rem 0 0; }
   .habit-main { gap: .55rem; padding: .7rem; }
   .minus { width: 3rem; }
-  .week { gap: .15rem; }
 }
 
 #offline {

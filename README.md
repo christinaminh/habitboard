@@ -1,7 +1,8 @@
 # Habitboard
 
 A self-hosted household habit board. Touchscreens in different rooms show the same board, anyone
-can tap a habit to mark it done, and every screen updates right away.
+can tap a habit to mark it done, and every screen updates right away. Shared habits are ones everyone
+does themselves, each with their own check mark.
 
 > **Status: early development.** The board works with demo data, but there is no installer, setup or
 > admin area yet. The first release will be v0.1.0.

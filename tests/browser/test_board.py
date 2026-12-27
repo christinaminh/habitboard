@@ -17,6 +17,10 @@ def card(page: Page, name: str) -> Locator:
     return page.locator(".habit", has_text=name)
 
 
+def cell(page: Page, habit: str, person: str) -> Locator:
+    return page.locator(f'.cell[aria-label^="{habit}, {person}:"]')
+
+
 def tab(page: Page, name: str) -> Locator:
     return page.locator(".tab", has_text=name)
 
@@ -47,13 +51,32 @@ def test_two_people_counting_at_once(url: str, open_screen: OpenScreen) -> None:
         expect(card(page, "Water")).to_have_class(DONE)
 
 
-def test_shared_habit_asks_who_did_it(url: str, open_screen: OpenScreen) -> None:
+def test_everyone_marks_a_shared_habit_themselves(url: str, open_screen: OpenScreen) -> None:
+    page, other = (open_screen(f"{url}/screen/living-room") for _ in range(2))
+
+    cell(page, "Read", "Bo").tap()
+    for screen in (page, other):
+        expect(cell(screen, "Read", "Bo")).to_have_class(DONE)
+        expect(cell(screen, "Read", "Ada")).not_to_have_class(DONE)
+
+    cell(other, "Read", "Ada").tap()
+    expect(cell(page, "Read", "Ada")).to_have_class(DONE)
+    page.wait_for_timeout(450)  # Longer than the double-tap guard
+    cell(page, "Read", "Bo").tap()
+    for screen in (page, other):
+        expect(cell(screen, "Read", "Bo")).not_to_have_class(DONE)
+        expect(cell(screen, "Read", "Ada")).to_have_class(DONE)
+
+
+def test_main_screen_shows_every_task_without_streaks(url: str, open_screen: OpenScreen) -> None:
     page = open_screen(f"{url}/screen/living-room")
 
-    card(page, "Plants").locator(".habit-main").tap()
-    page.locator(".picker-person", has_text="Bo").tap()
+    expect(page.locator(".cell")).to_have_count(4)  # Two personal, and one shared by two people
+    expect(cell(page, "Stretch", "Bo")).to_have_count(0)
+    expect(page.get_by_text("streak")).to_have_count(0)
 
-    expect(card(page, "Plants")).to_contain_text("Done by Bo")
+    tab(page, "Ada").tap()
+    expect(page.locator(".streaks .streak-row")).to_have_count(3)
 
 
 def test_screen_returns_to_its_default_person(url: str, open_screen: OpenScreen) -> None:
@@ -81,9 +104,9 @@ def test_phone_does_not_need_a_screen(url: str, open_screen: OpenScreen) -> None
     page = open_screen(url)
     page.get_by_role("button", name="None, this is a phone or computer").tap()
 
-    expect(card(page, "Plants")).to_be_visible()
+    expect(cell(page, "Read", "Ada")).to_be_visible()
     page.reload()
-    expect(card(page, "Plants")).to_be_visible()
+    expect(cell(page, "Read", "Ada")).to_be_visible()
 
 
 def test_unknown_screen_can_be_added(url: str, open_screen: OpenScreen) -> None:
@@ -92,7 +115,7 @@ def test_unknown_screen_can_be_added(url: str, open_screen: OpenScreen) -> None:
     expect(page.get_by_label("Screen name")).to_have_value("play room")
     page.get_by_role("button", name="Add this screen").tap()
 
-    expect(card(page, "Plants")).to_be_visible()
+    expect(cell(page, "Read", "Ada")).to_be_visible()
 
 
 @pytest.fixture
