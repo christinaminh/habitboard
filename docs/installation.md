@@ -47,7 +47,7 @@ your devices and run `./deploy.sh`.
 ```sh
 systemctl --user status habitboard     # Is it running?
 systemctl --user restart habitboard    # After changing the settings
-journalctl --user -u habitboard -e     # What went wrong?
+journalctl --user-unit habitboard -e     # What went wrong?
 ~/.local/bin/habitboard --reset-password
 ```
 

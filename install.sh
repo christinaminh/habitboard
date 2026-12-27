@@ -218,7 +218,7 @@ finish() {
     trap - EXIT
     if [ "$1" -ne 0 ] && [ -n "$new" ]; then
         if [ -n "$switched" ]; then
-            journalctl --user -u habitboard -n 15 --no-pager -o cat >&2 2>/dev/null || true
+            journalctl --user-unit habitboard -n 15 --no-pager -o cat >&2 2>/dev/null || true
             systemctl --user stop habitboard || true
         fi
         if [ -z "$old" ]; then

@@ -12,7 +12,7 @@ home=$HOME/.local/share/habitboard
 url=http://127.0.0.1:8099/api/v1
 
 step() { printf '\n== %s\n' "$*"; }
-fail() { echo "FAILED: $*" >&2; journalctl --user -u habitboard -n 30 --no-pager || true; exit 1; }
+fail() { echo "FAILED: $*" >&2; journalctl --user-unit habitboard -n 30 --no-pager || true; exit 1; }
 wait_for() { for _ in $(seq 40); do curl -fs "$url/$1" >/dev/null && return; sleep 0.5; done; fail "no answer"; }
 people() { curl -fs "$url/board" | python3 -c 'import json,sys; print(*[p["name"] for p in json.load(sys.stdin)["people"]])'; }
 schema() { python3 -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("PRAGMA user_version").fetchone()[0])' "$home/data/habitboard.db"; }
