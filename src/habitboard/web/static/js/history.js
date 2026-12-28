@@ -56,7 +56,7 @@ export function historyView(board, {personId, habitId, isMonth}, redraw, toast) 
   const title = !isMonth
     ? `${formatDay(start, {month: 'short', day: 'numeric'})} – ${formatDay(end, {month: 'short', day: 'numeric'})}`
     : formatDay(start, {month: 'long', year: 'numeric'});
-  const change = (habit, day) => edit(habit, day, personId, toast, day.day === board.day);
+  const change = (habit, day) => edit(habit, day, personId, toast, day.day === board.day, habits);
   const openWeek = day => {
     wanted = Math.floor((Date.parse(board.day) - Date.parse(day)) / DAY_MS / 7);
     location.hash = `person-${personId}`;
@@ -133,7 +133,10 @@ function month(habits, board, openWeek, redraw) {
           missed: habit.days.filter(day => day.status === 'missed').length,
         }),
         onclick: event => {
-          const day = event.target.dataset.day ?? last;
+          // By place, because gaps and days without a square count too. A key press has no place.
+          const squares = event.detail ? [...event.currentTarget.children] : [];
+          const day = squares.findLast(square => square.getBoundingClientRect().left <= event.clientX)
+            ?.dataset.day ?? last;
           openWeek(day > last ? last : day);
         },
       }, ...habit.days.map(({day, status, amount}) => h('i', {
@@ -174,7 +177,7 @@ function dayButton(habit, day, change, text, showAmount = true) {
   day.status === 'done' ? burn(`day-${habit.habit_id}-${day.day}`) : null);
 }
 
-async function edit(habit, day, personId, toast, isToday) {
+async function edit(habit, day, personId, toast, isToday, habits) {
   const amount = habit.goal.kind === 'count' ? await askAmount(habit, day) : Number(day.amount === 0);
   if (amount === null) return;
   if (isToday && day.status !== 'done') {
@@ -183,6 +186,25 @@ async function edit(habit, day, personId, toast, isToday) {
   try {
     await api.setAmount(habit.habit_id, personId, day.day, amount);
     // The board's next revision redraws this page.
+    const {kind, target, unit} = habit.goal;
+    const isDone = amount >= (target ?? 1);
+    toast(t('history_cell', {
+      habit: habit.name, day: formatDay(day.day, {weekday: 'long'}),
+      status: isDone ? t('status_done') : kind === 'count' && amount ? t('count', {amount, target, unit}) : t('not_done'),
+    }), () => putBack(habit, day, personId, toast, habits));
+  } catch {
+    toast(t('error_save'));
+  }
+}
+
+/** Undo a correction, also for the subtasks that changed with it. */
+async function putBack(habit, {day, amount}, personId, toast, habits) {
+  try {
+    await api.setAmount(habit.habit_id, personId, day, amount);
+    for (const part of habits.filter(item => item.parent_id === habit.habit_id)) {
+      const before = part.days.find(item => item.day === day);
+      if (before.status !== 'not_due') await api.setAmount(part.habit_id, personId, day, before.amount);
+    }
   } catch {
     toast(t('error_save'));
   }

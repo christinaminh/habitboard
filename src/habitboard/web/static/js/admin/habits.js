@@ -1,5 +1,6 @@
 /** Add, change, reorder and archive habits. */
 import * as api from '../api.js';
+import {archive, passOn, unarchive} from '../archive.js';
 import {h} from '../dom.js';
 import {formatDay, t} from '../i18n.js';
 import {canBePartOf, hasParts, nesting} from '../subtasks.js';
@@ -92,6 +93,27 @@ function summary(habit, board) {
     h('span', {}, habitName(habit),
       h('small', {}, ended || [who, habit.cue, when, target].filter(Boolean).join(' · '))),
   ];
+}
+
+/** Archive a habit, after asking for the password if needed. */
+async function takeOff(app, habit, habits) {
+  try {
+    const archived = await archive(habit, habits);
+    if (app.isFromRow()) passOn(archived);
+    else {
+      app.notify(t('archived_name', habit), async () => {
+        await unarchive(archived).catch(() => app.notify(t('error_save')));
+        app.go('habits');
+      });
+    }
+  } catch (error) {
+    if (error.code === 'login_required') {
+      app.logIn(t('login_to_archive', habit), () => takeOff(app, habit, habits));
+      return;
+    }
+    app.notify(t('error_save'));
+  }
+  app.close('habits');
 }
 
 async function editor(app, habit, allHabits, board) {
@@ -211,6 +233,8 @@ async function editor(app, habit, allHabits, board) {
     goal: counts.checked
       ? {kind: 'count', target: Number(target.value), unit: unit.value.trim()} : {kind: 'checkbox'},
   });
+  const original = JSON.stringify([values(), owner]);
+  app.guard(() => JSON.stringify([values(), owner]) !== original);
   const ownerName = board.people.find(p => p.id === habit?.owner_id)?.name ?? t('everyone');
 
   return [
@@ -241,21 +265,12 @@ async function editor(app, habit, allHabits, board) {
     countFields,
     group(t('icon'), h('div', {class: 'icons'}, ...icons), field(t('other_icon'), icon)),
     habit ? h('p', {class: 'muted'}, t('change_from_today')) : null,
-    h('div', {class: 'actions'},
+    h('div', {class: 'actions stays'},
       h('button', {type: 'button', class: 'secondary', onclick: () => app.close('habits')}, t('cancel')),
       submit(t('save')))),
     habit && !habit.archived_on ? h('div', {class: 'actions'}, h('button', {
       class: 'secondary danger',
-      onclick: async () => {
-        try {
-          await api.archiveHabit(habit.id);
-          app.notify(t('archived_name', {name: habit.name}));
-        } catch (error) {
-          if (error.code === 'login_required') return app.logIn();
-          app.notify(t('error_save'));
-        }
-        app.close('habits');
-      },
+      onclick: () => takeOff(app, habit, active),
     }, t('archive_habit')), h('small', {class: 'muted'}, isParent ? t('archive_parent_hint') : t('archive_hint'),
       app.isLoggedIn() ? null : ` ${t('needs_password')}`)) : null,
   ];

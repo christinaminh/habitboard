@@ -50,6 +50,20 @@ input[type="checkbox"] { width: 1.4rem; height: 1.4rem; margin: 0; }
 .danger { color: var(--missed); }
 button:disabled { opacity: .35; cursor: default; }
 
+/* Saving is always in reach. While typing, the keyboard needs the room. */
+.actions.stays {
+  position: sticky; bottom: 0; z-index: 1; margin-inline: -1rem; padding: .7rem 1rem;
+  background: var(--bg); border-top: .08rem solid var(--line);
+}
+[data-typing] .actions.stays { position: static; }
+dialog {
+  width: min(26rem, calc(100vw - 2rem)); padding: 1.2rem; border: 0; border-radius: 1.2rem;
+  background: var(--bg); color: var(--ink);
+}
+dialog::backdrop { background: #0008; }
+dialog .primary { flex: 1 0 100%; }
+dialog .secondary { flex: 1; }
+
 .list { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
 .item { display: flex; align-items: center; border-radius: .9rem; background: var(--card); }
 .item[data-parent] { margin-left: 1.9rem; }
@@ -79,4 +93,5 @@ input[type="file"] { min-height: 3rem; font: inherit; }
   width: max-content; max-width: calc(100vw - 2rem); padding: .8rem 1.2rem; border-radius: .9rem;
   background: var(--ink); color: var(--bg); font-weight: 600;
 }
-#notice.visible { display: block; }
+#notice.visible { display: flex; align-items: center; gap: 1rem; }
+#notice button { min-height: 2.6rem; padding: 0 1rem; border-radius: .7rem; background: var(--bg); color: var(--ink); font-weight: 700; }

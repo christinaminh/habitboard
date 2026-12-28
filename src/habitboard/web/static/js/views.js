@@ -1,9 +1,10 @@
 /** Builds the page from the board's state. Every tap goes back through `actions`. */
-import {check, h, ring, screenName, pencil, textOn, timeMark} from './dom.js';
+import {check, h, ring, screenName, textOn, timeMark} from './dom.js';
 import {draggable} from './drag.js';
 import {flame, flameLevel} from './flames.js';
 import {foldButton, unfolded} from './folds.js';
 import {countParts, nesting} from './subtasks.js';
+import {editButton, isOpen as isSlidOpen, swipeable} from './swipe.js';
 import {formatDay, formatTime, t} from './i18n.js';
 
 export const colors = color => ({'--person': color, '--on-person': textOn(color)});
@@ -44,15 +45,18 @@ export function overview(board, screen, actions) {
   const rows = board.habits.filter(habit => habit.people.some(isOpen));
   const parts = habit => rows.filter(row => row.parent_id === habit.id).length;
   return [
-    draggable(h('div', {class: 'board', style: {'--people': board.people.length}},
+    swipeable(draggable(h('div', {class: 'board', style: {'--people': board.people.length}},
       h('div', {class: 'board-row board-head'}, h('span', {class: 'board-name'}),
         h('div', {class: 'cells'}, ...board.people.map(p => personHead(p, actions)))),
       ...unfolded(rows).map(habit => boardRow(habit, board, isPart(habit, rows), parts(habit), actions)),
       rows.length ? null
         : h('p', {class: 'muted'}, board.habits.length ? t('nothing_due') : t('no_habits'))),
-    {ignore: '.cells, .fold', onEnd: actions.reorder, ...nesting(board.habits)}),
+    {ignore: '.cells, .fold, .row-edit', onEnd: actions.reorder, ...nesting(board.habits)})),
+    h('button', {
+      class: board.habits.length ? 'add' : 'primary button', 'data-key': 'add-habit',
+      onclick: () => actions.openEditor('new'),
+    }, `+ ${t('add_habit')}`),
     rows.length ? h('p', {class: 'muted hint'}, t('row_hint')) : null,
-    board.habits.length ? null : h('a', {class: 'primary button', href: adminAddress('#habits/new')}, t('add_habit')),
     suggestion(board, actions),
     h('button', {class: 'plain', 'data-key': 'change-screen', onclick: actions.chooseScreen},
       screen ? t('this_screen', {name: screen.name}) : t('no_screen')),
@@ -91,8 +95,8 @@ function encouragement(board, habit, progress) {
   return choices[(Date.parse(board.day) / 86_400_000 + habit.id) % choices.length];
 }
 
-export function habitName(habit, icon) {
-  return h('strong', {}, habit.name, timeMark(habit.time_of_day, t(`time_${habit.time_of_day}`)), icon);
+export function habitName(habit) {
+  return h('strong', {}, habit.name, timeMark(habit.time_of_day, t(`time_${habit.time_of_day}`)));
 }
 
 /** Why the habit is worth it: the person's own words if given, then what a study found. */
@@ -127,16 +131,13 @@ function boardRow(habit, board, isNested, partCount, actions) {
   // Only where there is a message already, to keep the board easy to scan.
   const missed = habit.people.some(item => item.was_missed && item.encouragement);
   return h('div', {
-    class: `board-row board-habit ${isFinished ? 'is-finished' : ''}`, 'data-item': habit.id,
+    class: `board-row board-habit ${isFinished ? 'is-finished' : ''} ${isSlidOpen(habit.id) ? 'is-open' : ''}`, 'data-item': habit.id,
     'data-parent': isNested && habit.parent_id,
   },
-    h('button', {
-      class: 'board-name', 'aria-description': t('edit_habit'), 'data-key': `edit-${habit.id}`,
-      onclick: () => actions.edit(habit),
-    },
+    h('div', {class: 'board-name'},
       h('span', {class: 'habit-icon', 'aria-hidden': 'true'}, habit.icon || '•'),
       h('span', {class: 'habit-text'},
-        habitName(habit, pencil()),
+        habitName(habit),
         details && h('span', {class: 'muted'}, details),
         kind && h('span', {class: 'encouragement'}, kind),
         ...missed ? reasons(habit, isOwn && habit.people[0].why).slice(0, 1) : [])),
@@ -144,7 +145,8 @@ function boardRow(habit, board, isNested, partCount, actions) {
     h('div', {class: 'cells'}, ...board.people.map(person => {
       const progress = habit.people.find(item => item.person_id === person.id);
       return progress ? cell(habit, progress, person, countParts(board, habit, person.id), actions) : h('span');
-    })));
+    })),
+    editButton(habit, actions.edit));
 }
 
 function cell(habit, progress, person, parts, actions) {
@@ -278,8 +280,8 @@ export function personView(board, person, actions) {
   };
   const section = (title, items) => items.length ? [
     h('h3', {}, title),
-    draggable(h('div', {class: 'habits'}, ...cards(items)),
-      {ignore: '.minus, .plain, .fold', onEnd: actions.reorder, ...nesting(board.habits)}),
+    swipeable(draggable(h('div', {class: 'habits'}, ...cards(items)),
+      {ignore: '.minus, .plain, .fold, .row-edit', onEnd: actions.reorder, ...nesting(board.habits)})),
   ] : [];
   return [
     h('div', {class: 'person-page', style: colors(person.color)},
@@ -342,8 +344,8 @@ function habitCard({habit, progress}, board, isNested, partCount, actions) {
     'aria-label': t('take_one_away', {habit: habit.name}),
     onclick: () => actions.takeAway(habit, progress),
   }, '−') : null;
-  return h('div', {class: `habit ${markState(habit, progress)}`, 'data-item': habit.id, 'data-parent': isNested && habit.parent_id},
-    card, foldButton(habit.id, habit.name, partCount, actions.redraw), minus);
+  return h('div', {class: `habit ${markState(habit, progress)} ${isSlidOpen(habit.id) ? 'is-open' : ''}`, 'data-item': habit.id, 'data-parent': isNested && habit.parent_id},
+    card, foldButton(habit.id, habit.name, partCount, actions.redraw), minus, editButton(habit, actions.edit));
 }
 
 function streaks(person, items, actions) {

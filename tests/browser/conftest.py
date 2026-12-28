@@ -74,6 +74,33 @@ def open_screen(browser: Browser) -> Iterator[OpenScreen]:
     assert errors == []
 
 
+def swipe(page: Page, item: Locator, by: float = -150, start: float = 0.95) -> None:
+    """Slide a finger sideways, from a share of the item's width."""
+    expect(item).to_be_visible()
+    page.wait_for_timeout(100)  # The page may be drawn again just after it appears.
+    box = item.bounding_box()
+    assert box
+    x, y = box["x"] + box["width"] * start, box["y"] + box["height"] / 2
+    client = page.context.new_cdp_session(page)
+    for step in range(11):
+        client.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touchMove" if step else "touchStart",
+                "touchPoints": [{"x": x + by * step / 10, "y": y + step / 2}],
+            },
+        )
+        page.wait_for_timeout(15)
+    client.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    page.wait_for_timeout(300)  # Chromium ignores a tap within 0.1 s, faster than any finger.
+
+
+def edit(page: Page, name: str) -> None:
+    """Open a habit's editor from its row."""
+    swipe(page, page.locator(".board-habit", has_text=name))
+    page.get_by_role("button", name=f"Edit {name}").tap()
+
+
 def drag(
     page: Page,
     item: Locator,

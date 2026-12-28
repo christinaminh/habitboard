@@ -9,7 +9,7 @@ from playwright.sync_api import Locator, Page, expect
 from habitboard.auth import hash_password
 from habitboard.core.habits import Checkbox, Daily, Rule
 from habitboard.service import BoardService
-from tests.browser.conftest import OpenScreen, drag
+from tests.browser.conftest import OpenScreen, drag, edit, swipe
 from tests.browser.test_admin import PASSWORD, log_in
 from tests.browser.test_board import DONE, card, cell, names, rows
 from tests.server import running
@@ -206,3 +206,86 @@ def test_subtasks_in_the_settings(service: BoardService, url: str, open_screen: 
     expect(page.get_by_text("Count up to a target")).to_have_count(0)
     page.get_by_role("button", name="Archive habit").tap()
     expect(nested).to_have_count(0)
+
+
+def test_undoing_an_archive_brings_the_subtasks_back(
+    service: BoardService, url: str, open_screen: OpenScreen
+) -> None:
+    service.store.save_password_hash(hash_password(PASSWORD))
+    page = open_screen(f"{url}/screen/living-room")
+    expect(names(page)).to_have_text(VITAMINS)
+    edit(page, "Vitamins")
+    page.get_by_role("button", name="Archive habit").tap()
+    log_in(page)
+    expect(names(page)).to_have_count(3)
+    expect(subtasks(page)).to_have_count(0)
+
+    page.get_by_role("button", name="Undo").tap()
+
+    expect(names(page)).to_have_text(VITAMINS)
+    expect(subtasks(page)).to_have_text(VITAMINS[1:3])
+
+
+def test_sliding_a_row_shows_its_edit_button(url: str, open_screen: OpenScreen) -> None:
+    page = open_screen(f"{url}/screen/living-room")
+    row = rows(page).last
+    button = page.get_by_role("button", name="Edit Read")
+    open_row = page.locator(".is-open")
+
+    # From the check marks at its end, without marking anything.
+    swipe(page, row)
+    expect(open_row).to_have_count(1)
+    expect(button).to_be_in_viewport(ratio=0.9)
+    expect(page.locator(".is-done")).to_have_count(0)
+    # Touching the open row only closes it, and so does sliding back.
+    cell(page, "Read", "Ada").tap()
+    expect(open_row).to_have_count(0)
+    expect(page.locator(".is-done")).to_have_count(0)
+    swipe(page, row, start=0.5)
+    expect(open_row).to_have_count(1)
+    swipe(page, row, by=150, start=0.3)
+    expect(open_row).to_have_count(0)
+    # A little is not enough, and one row at a time is open.
+    swipe(page, row, by=-30)
+    expect(open_row).to_have_count(0)
+    swipe(page, rows(page).first)
+    swipe(page, row)
+    expect(open_row).to_contain_text("Read")
+
+    # The Tab key leads to the button without moving the list.
+    button.focus()
+    assert page.locator("#main").evaluate("main => main.scrollLeft") == 0
+    # An update leaves it open, and a tap elsewhere counts.
+    cell(page, "Vitamin D", "Ada").tap()
+    expect(cell(page, "Vitamin D", "Ada")).to_have_class(DONE)
+    expect(open_row).to_have_count(0)
+
+    # Tapping a name does nothing on the board. A person's page has the button too.
+    rows(page).last.locator("strong").tap()
+    expect(page).to_have_url(re.compile("/screen/living-room"))
+    page.goto(f"{url}/screen/living-room#person-1-today")
+    swipe(page, card(page, "Read"))
+    button.tap()
+    expect(page.get_by_label("Name", exact=True)).to_have_value("Read")
+
+
+def test_undoing_a_corrected_day(service: BoardService, url: str, open_screen: OpenScreen) -> None:
+    today = service.today()
+    parent, first, second = (h.id for h in service.store.habits() if h.name in VITAMINS[:3])
+    service.complete("one", first, 1)
+    page = open_screen(f"{url}/screen/living-room#person-1")
+    day = {
+        habit: page.locator(f'[data-key="day-{habit}-{today}"]')
+        for habit in (parent, first, second)
+    }
+    done = re.compile(r"\bdone\b")
+
+    day[parent].tap()
+    for square in day.values():
+        expect(square).to_have_class(done)
+    expect(page.locator("#toast")).to_contain_text("Vitamins, ")
+    page.get_by_role("button", name="Undo").tap()
+
+    expect(day[second]).not_to_have_class(done)
+    expect(day[parent]).not_to_have_class(done)
+    expect(day[first]).to_have_class(done)

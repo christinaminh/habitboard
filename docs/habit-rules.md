@@ -57,7 +57,7 @@ Anyone can fill in or undo the last 7 days. Older days need the admin password.
 
 ## Changing a habit
 
-Tap a habit's name on the main screen to change its name, icon, schedule, goal or time of day, or to take
+Slide a habit to the left and tap **Edit** to change its name, icon, schedule, goal or time of day, or to take
 it off the board. Changing a habit needs no password, but adding one or taking it off the board does. Saving
 leads back to the board. A new schedule or
 goal counts from today, so past days stay as they were.

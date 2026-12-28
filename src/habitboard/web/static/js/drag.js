@@ -23,6 +23,11 @@ export function whenFree(callback) {
   onFree = callback;
 }
 
+/** Letting go after a move is not a tap. */
+export function ignoreClicks() {
+  ignoreClicksUntil = performance.now() + 100;
+}
+
 const idOf = item => Number(item.dataset.item);
 const parentOf = item => item.dataset.parent ? Number(item.dataset.parent) : null;
 
@@ -163,8 +168,7 @@ export function draggable(list, {handle, ignore, canNest = () => false, label = 
         element.style.transform = '';
       }
       dragged = null;
-      // Letting go after a move is not a tap.
-      if (isMoved) ignoreClicksUntil = performance.now() + 100;
+      if (isMoved) ignoreClicks();
       onEnd(found && {
         ids: [...others.slice(0, found.index), ...group, ...others.slice(found.index)].map(idOf),
         move: found.parent === parentOf(item) ? null : {habit_id: idOf(item), parent_id: found.parent},

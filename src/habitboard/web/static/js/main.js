@@ -6,6 +6,8 @@ import * as history from './history.js';
 import {askReasons} from './reasons.js';
 import {formatTime, loadStrings, setLocale, t} from './i18n.js';
 import {isHeld, whenFree} from './drag.js';
+import * as swipe from './swipe.js';
+import {takeOver, unarchive} from './archive.js';
 import {connect} from './live.js';
 import * as night from './night.js';
 import {setFolded} from './folds.js';
@@ -50,7 +52,7 @@ function selected() {
 }
 
 function render() {
-  isStale = isHeld();
+  isStale = isHeld() || swipe.isSliding();
   if (isStale) return; // Letting go draws the page again.
   const focused = document.activeElement?.dataset?.key;
   if (!board) {
@@ -313,10 +315,12 @@ const actions = {
     }
   },
 
-  async edit(habit) {
+  edit: habit => actions.openEditor(habit.id),
+
+  async openEditor(page) {
     try {
       await api.session(); // Without the server, a wall screen would be stuck on an error page.
-      location.assign(views.adminAddress(`#habits/${habit.id}`));
+      location.assign(views.adminAddress(`#habits/${page}`));
     } catch {
       toast(t('error_load'));
     }
@@ -391,6 +395,7 @@ function restartIdleTimer() {
     if (location.hash) globalThis.history.replaceState(null, '', location.pathname);
     el('main').scrollTop = 0;
     history.close();
+    swipe.close();
     render();
     if (loggedIn) {
       loggedIn = false;
@@ -404,12 +409,16 @@ const remembered = localStorage.getItem(SCREEN_KEY);
 if (!slug && location.pathname === '/' && remembered && remembered !== NO_SCREEN) {
   location.replace(`/screen/${remembered}${location.hash}`);
 }
-whenFree(() => { if (isStale) render(); });
+for (const wait of [whenFree, swipe.whenStill]) wait(() => { if (isStale) render(); });
 await loadStrings();
 // Someone logged in may also change days older than a week.
 api.session().then(session => {
   loggedIn = session.logged_in;
   api.setCsrf(session.csrf_token);
+  const archived = takeOver();
+  if (archived) {
+    toast(t('archived_name', archived), () => unarchive(archived).catch(() => toast(t('error_save'))));
+  }
 }, () => {});
 render();
 connect({

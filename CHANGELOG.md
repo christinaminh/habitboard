@@ -17,7 +17,9 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - First-run setup in the browser, and a password-protected settings page to add, edit, reorder and
   archive habits.
 - One list of habits that anyone can drag into another order, with a tiny mark for the time of day.
-- Tapping a habit's name on the board opens it for editing, without a password. Adding or archiving habits needs it.
+- Leaving the editor with unsaved changes asks first, and its Save button is always in view.
+- A button below the list adds a habit. Archiving a habit and correcting a past day can be undone.
+- Sliding a habit to the left shows a button to edit it, without a password. Adding or archiving habits needs it.
 - Subtasks can be folded away, on each screen separately.
 - Subtasks, which can be done one by one or all at once with the habit they belong to.
 - Past days as a grid of habits and days, by week or month. A person's page opens on it.

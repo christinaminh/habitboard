@@ -24,7 +24,7 @@ h1 small { margin-left: .5rem; font-size: 1.1rem; font-weight: 400; color: var(-
 
 #main {
   grid-area: main;
-  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none;
   padding: .4rem 1.1rem 5rem;
   outline: none;
 }
@@ -63,11 +63,26 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
   column-gap: .5rem; padding: .1rem .5rem .1rem .9rem;
 }
 .board-name { flex: 1 1 9.5rem; display: flex; align-items: center; gap: .7rem; min-width: 0; }
-button.board-name { align-self: stretch; padding: 0; text-align: start; }
-.pencil {
-  width: .8rem; height: .8rem; margin: 0 -1.15rem 0 .35rem; /* No width, so a long name stays on its line */
-  vertical-align: -.05rem; opacity: .6; color: var(--muted);
-  fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round;
+.board-habit .board-name { align-self: stretch; }
+
+/* Slide a row to the left for its Edit button, which waits beyond the end of the row. */
+/* Clipped, so that nothing can scroll the list sideways to it. */
+:is(.board, .habits):not(:has(.dragging)) { overflow-x: clip; }
+[data-item]:has(> .row-edit) { position: relative; touch-action: pan-y; transition: translate .18s ease-out; }
+[data-item]:is(.is-open, .sliding) { translate: calc(var(--slid) * -1); }
+[data-item].is-open { --slid: 5.4rem; }
+[data-item].sliding { transition: none; }
+.row-edit {
+  position: absolute; inset: 0 auto 0 100%; z-index: 1; width: 5.4rem; padding-left: .4rem;
+  display: flex; align-items: center; justify-content: center; gap: .35rem; opacity: 0; pointer-events: none;
+  background: var(--ink); color: var(--bg); font-weight: 700;
+  clip-path: inset(0 0 0 .4rem round 1rem);
+}
+:is(.is-open, .sliding) > .row-edit { opacity: 1; pointer-events: auto; }
+.pencil { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; }
+.add {
+  display: block; width: 100%; max-width: 52rem; min-height: 3rem; margin: .5rem auto 0;
+  border: .12rem dashed var(--line); border-radius: 1rem; color: var(--muted); font-weight: 600;
 }
 .cells {
   flex: 0 1 auto; display: grid; max-width: 100%;
@@ -136,7 +151,6 @@ button.board-name { align-self: stretch; padding: 0; text-align: start; }
 .burn-4 { --size: 66%; }
 @keyframes burn { 0%, 100% { opacity: 0; transform: scale(.7); } 15%, 70% { opacity: 1; transform: none; } }
 .mark:has(.burn), .day:has(.burn) { z-index: 3; }
-.habit:has(.burn) { overflow: visible; }
 .day:has(.burn) { position: relative; }
 .week-grid .day .burn { inset: 0; width: 2rem; height: 2rem; margin: auto; }
 .week-grid .day .burn .flame { bottom: 100%; }
@@ -165,8 +179,8 @@ button.board-name { align-self: stretch; padding: 0; text-align: start; }
 .habit[data-parent] .habit-main { min-height: 3.1rem; padding-block: .2rem; }
 .habit[data-parent] .habit-icon { font-size: 1.3rem; }
 .habit {
-  display: flex; border-radius: 1rem; background: var(--card); overflow: hidden;
-  transition: background-color .2s;
+  display: flex; border-radius: 1rem; background: var(--card);
+  transition: background-color .2s, translate .18s ease-out;
 }
 .habit-main {
   flex: 1; min-width: 0;
@@ -192,7 +206,6 @@ button.board-name { align-self: stretch; padding: 0; text-align: start; }
 .fold[aria-expanded="true"] svg { transform: rotate(180deg); }
 .fold-count { font-size: .9rem; font-weight: 600; }
 .habit.is-done .fold { color: inherit; }
-.habit { position: relative; }
 .habit .fold { position: absolute; inset: 0 4.2rem 0 auto; } /* Beside the check mark, which stays in line */
 .habit:has(.fold) .habit-text { padding-right: 2.8rem; }
 .grid-label { display: flex; min-width: 0; }

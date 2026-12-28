@@ -222,6 +222,15 @@ def test_past_days_as_a_grid(service: BoardService, url: str, open_screen: OpenS
     expect(page.locator(f'[data-key="day-{walk.id}-{old}"]')).to_have_class(DONE_DAY)
     expect(page.get_by_role("button", name="Later")).to_be_enabled()
 
+    # So does a day before the habit was added, which has no square.
+    page.get_by_role("link", name="Month").tap()
+    if old.month != today.month:
+        page.get_by_role("button", name="Earlier").tap()
+    box = page.locator(f'.month-grid button [data-day="{old}"]').first.bounding_box()
+    assert box
+    page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    expect(page.locator(f'[data-key="day-{walk.id}-{old}"]')).to_have_class(DONE_DAY)
+
     # Tapping the person again leads back to this week.
     tab(page, "Ada").tap()
     expect(page.locator(f'[data-key="day-{walk.id}-{today}"]')).to_be_visible()
@@ -245,7 +254,7 @@ def test_a_reason_stays_on_the_persons_page(url: str, open_screen: OpenScreen) -
     wall = open_screen(f"{url}/screen/living-room")
     page = open_screen(f"{url}/screen/living-room#person-2-today")
     page.get_by_role("button", name="Would it help to write").tap()
-    page.get_by_label("Read").fill("To unwind")
+    page.get_by_role("textbox", name="Read").fill("To unwind")
     page.get_by_role("button", name="Save").tap()
 
     expect(card(page, "Read").locator(".reason").first).to_have_text("To unwind")

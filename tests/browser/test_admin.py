@@ -8,7 +8,7 @@ from habitboard.auth import hash_password
 from habitboard.backup import Backups
 from habitboard.service import BoardService
 from habitboard.storage.database import Database
-from tests.browser.conftest import OpenScreen, drag
+from tests.browser.conftest import OpenScreen, drag, edit
 from tests.server import running
 from tests.unit.test_images import PNG
 
@@ -95,7 +95,7 @@ def test_editing_a_habit_from_its_row(
     page, other = (open_screen(f"{url}/screen/living-room") for _ in range(2))
 
     # No password is needed.
-    page.locator(".board-name", has_text="Read").tap()
+    edit(page, "Read")
     expect(page.get_by_label("Name", exact=True)).to_have_value("Read")
     expect(page.locator("#nav a")).to_have_count(1)
     page.get_by_label("Name", exact=True).fill("Read a book")
@@ -106,33 +106,79 @@ def test_editing_a_habit_from_its_row(
         expect(screen.locator(".board-name", has_text="Read a book")).to_be_visible()
     expect(page.locator(".cell.is-done")).to_have_count(0)
 
-    # Taking it off the board needs one, and then comes back to the editor.
-    page.locator(".board-name", has_text="Read a book").tap()
+    # Taking it off the board needs one, and goes on after the login.
+    edit(page, "Read a book")
     page.get_by_role("button", name="Archive habit").tap()
+    expect(page.get_by_text("Taking Read a book off the board needs")).to_be_visible()
     log_in(page)
-    expect(page.get_by_label("Name", exact=True)).to_have_value("Read a book")
-    page.get_by_role("button", name="Archive habit").tap()
     expect(page).to_have_url(re.compile("/screen/living-room"))
     expect(other.locator(".board-name", has_text="Read a book")).to_have_count(0)
 
+    page.get_by_role("button", name="Undo").tap()
+    for screen in (page, other):
+        expect(screen.locator(".board-name", has_text="Read a book")).to_be_visible()
+
     # Canceling leads back too.
-    page.locator(".board-name", has_text="Water").tap()
+    edit(page, "Water")
     page.get_by_role("button", name="Cancel").tap()
     expect(page).to_have_url(re.compile("/screen/living-room"))
 
     # Looking around in the settings first keeps the editor there.
-    page.locator(".board-name", has_text="Water").tap()
+    edit(page, "Water")
     page.get_by_role("link", name="Habits").tap()
     page.locator(".item-main", has_text="Water").tap()
     page.get_by_role("button", name="Cancel").tap()
-    expect(page.locator(".item[data-item]")).to_have_count(2)
+    expect(page.locator(".item[data-item]")).to_have_count(3)
+
+
+def test_changes_are_not_lost_by_leaving(url: str, open_screen: OpenScreen) -> None:
+    page = open_screen(f"{url}/screen/living-room")
+    name = page.get_by_label("Name", exact=True)
+    back = page.get_by_role("link", name="Board")
+
+    edit(page, "Water")
+    expect(page.get_by_role("button", name="Save")).to_be_in_viewport()
+    name.fill("Drink")
+    back.tap()
+    page.get_by_role("button", name="Keep editing").tap()
+    expect(name).to_have_value("Drink")
+    back.tap()
+    page.get_by_role("dialog").get_by_role("button", name="Save").tap()
+    expect(page.locator(".board-name", has_text="Drink")).to_be_visible()
+
+    edit(page, "Drink")
+    name.fill("Something else")
+    back.tap()
+    page.get_by_role("button", name="Discard").tap()
+    expect(page.locator(".board-name", has_text="Drink")).to_be_visible()
+
+    # Without changes there is nothing to ask.
+    edit(page, "Drink")
+    expect(name).to_have_value("Drink")
+    back.tap()
+    expect(page.locator(".board-name", has_text="Drink")).to_be_visible()
+
+
+def test_adding_a_habit_from_the_board(
+    service: BoardService, url: str, open_screen: OpenScreen
+) -> None:
+    service.store.save_password_hash(hash_password(PASSWORD))
+    page = open_screen(f"{url}/screen/living-room")
+    page.get_by_role("button", name="Add a habit").tap()
+    expect(page.get_by_text("Adding a habit needs the admin password")).to_be_visible()
+    log_in(page)
+    page.get_by_label("Name", exact=True).fill("Floss")
+    page.get_by_role("button", name="Save").tap()
+
+    expect(page).to_have_url(re.compile("/screen/living-room"))
+    expect(page.locator(".board-name", has_text="Floss")).to_be_visible()
 
 
 def test_editing_without_a_connection_stays_on_the_board(url: str, open_screen: OpenScreen) -> None:
     page = open_screen(f"{url}/screen/living-room")
     page.route("**/api/v1/session", lambda route: route.abort())
 
-    page.locator(".board-name", has_text="Read").tap()
+    edit(page, "Read")
 
     expect(page.locator("#toast")).to_be_visible()
     expect(page.locator("#toast span")).to_have_count(1)
@@ -292,7 +338,7 @@ def test_setup_on_a_wall_screen_without_a_keyboard(
         expect(page.get_by_text("This is the Living room screen")).to_be_visible()
         assert [person.name for person in empty.store.people()] == ["Ada", "Ö"]
 
-        page.get_by_role("link", name="Add a habit").tap()
+        page.get_by_role("button", name="Add a habit").tap()
         page.get_by_label("Name", exact=True).tap()
         type_on_screen(page, "Read")
         keyboard.get_by_role("button", name="Next").tap()
