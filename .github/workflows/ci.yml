@@ -24,8 +24,10 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: >-
-          shellcheck -x install.sh deploy.sh scripts/bundle.sh tests/install/test_install.sh
-          helpers/pi/kiosk/habitboard-kiosk helpers/pi/kiosk/install-kiosk.sh
+          shellcheck -x install.sh deploy.sh deploy/behind-home-screen.sh scripts/bundle.sh
+          tests/install/test_install.sh tests/install/test_handover.sh helpers/pi/kiosk/habitboard-kiosk
+          helpers/pi/kiosk/install-kiosk.sh helpers/pi/kiosk/uninstall-kiosk.sh
+      - run: tests/install/test_handover.sh
 
   browser:
     runs-on: ubuntu-24.04

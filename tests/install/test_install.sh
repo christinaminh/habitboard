@@ -54,6 +54,21 @@ sh "$home/current/install.sh"
 [ "$(people)" = Ada ] || fail "the household is gone"
 [ "$(find "$home/versions" -mindepth 1 -maxdepth 1 | wc -l)" = 1 ] || fail "old versions are left"
 
+step "Changes settings, and goes back if the server cannot use them"
+config=$HOME/.config/habitboard/config.yaml
+sh install.sh --set manage_displays=false --set "keyboard_screens=kitchen,hallway" --set host=127.0.0.1
+curl -fs "$url/board" >/dev/null || fail "it does not answer"
+grep -qx 'manage_displays: false' "$config" || fail "the new setting is missing"
+grep -qx 'keyboard_screens: "kitchen,hallway"' "$config" || fail "the text is missing"
+grep -q '^# Habitboard server settings' "$config" || fail "the comments are gone"
+[ "$(grep -c '^host:' "$config")" = 1 ] || fail "the host is there twice"
+cp "$config" "$work/config.yaml"
+for wrong in nonsense=1 port=many host=192.0.2.1; do
+    if sh install.sh --set "$wrong"; then fail "$wrong was accepted"; fi
+    cmp "$config" "$work/config.yaml" || fail "$wrong was not taken back"
+    wait_for board
+done
+
 step "Goes back when an upgrade is broken"
 before=$(readlink "$home/current") version=$(schema)
 mkdir "$work/broken"

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs, upgrades or removes the Habitboard server for the current user.
 #
-#   install.sh [--version v1.2.3] [--port 8080]
+#   install.sh [--version v1.2.3] [--port 8080] [--set name=value]...
 #   install.sh --uninstall
 #
 # It runs as your own user, without root. Your household's data and settings are kept when you
@@ -13,18 +13,23 @@ home=$HOME/.local/share/habitboard
 config=$HOME/.config/habitboard/config.yaml
 unit=$HOME/.config/systemd/user/habitboard.service
 command=$HOME/.local/bin/habitboard
-old='' new='' work='' saved='' switched=''
+old='' new='' work='' saved='' switched='' settings=''
 
 say() { printf '%s\n' "$*"; }
 fail() { printf 'Habitboard: %s\n' "$*" >&2; exit 1; }
 
 # Everything is in functions, so that a download that stops half way runs nothing.
 main() {
-    version='' port='' uninstall=''
+    version='' port='' uninstall='' changes=''
     while [ $# -gt 0 ]; do
         case $1 in
             --version) version=${2:?--version needs a value}; shift 2 ;;
             --port) port=${2:?--port needs a value}; shift 2 ;;
+            --set)
+                case ${2:-} in [a-z]*=*) ;; *) fail "--set needs a setting, such as host=127.0.0.1" ;; esac
+                changes="$changes$2
+"
+                shift 2 ;;
             --uninstall) uninstall=1; shift ;;
             *) fail "unknown option: $1" ;;
         esac
@@ -40,9 +45,14 @@ main() {
     get_files "$version"
     build
     write_settings "$port"
+    [ -z "$changes" ] || change_settings "$changes"
     write_service
     switch
     port=$(setting port)
+    if [ "$(setting host)" = 127.0.0.1 ]; then
+        say "" "Habitboard $(cat "$new/VERSION") is running, for this computer only: http://127.0.0.1:$port"
+        return
+    fi
     address=$(hostname -I 2>/dev/null | cut -d ' ' -f 1)
     say "" "Habitboard $(cat "$new/VERSION") is running. On a phone, tablet or computer at home, open:" \
         "  http://$(uname -n).local:$port" "${address:+  http://$address:$port}"
@@ -135,6 +145,35 @@ backup_keep: 30
 EOF
 }
 
+# Change lines in the settings, and keep everything else. They count from the next start.
+change_settings() {
+    settings=$config.before-change
+    cp "$config" "$settings"
+    printf '%s' "$1" | "$new/bin/python" -c '
+import json, re, sys
+from pathlib import Path
+import yaml
+from habitboard.config import ConfigError, load_config
+file, copy = Path(sys.argv[1]), Path(sys.argv[2])
+text = file.read_text("utf-8")
+for change in sys.stdin.read().splitlines():
+    name, value = change.split("=", 1)
+    plain = isinstance(yaml.safe_load(value), (bool, int))
+    line = f"{name}: {value if plain else json.dumps(value)}"
+    text, found = re.subn(rf"(?m)^{re.escape(name)}:.*$", lambda _: line, text)
+    if not found:
+        text = text.rstrip("\n") + f"\n{line}\n"
+copy.with_suffix(".new").write_text(text, "utf-8")
+try:
+    load_config(copy.with_suffix(".new"), env={})
+except ConfigError as error:
+    sys.exit(f"Habitboard: {error}")
+finally:
+    copy.with_suffix(".new").unlink()
+file.write_text(text, "utf-8")
+' "$config" "$settings" || fail "the settings were not changed"
+}
+
 setting() {
     "$new/bin/python" -c 'import sys; from pathlib import Path; from habitboard.config import load_config
 print(getattr(load_config(Path(sys.argv[1])), sys.argv[2]))' "$config" "$1"
@@ -221,6 +260,7 @@ finish() {
             journalctl --user-unit habitboard -n 15 --no-pager -o cat >&2 2>/dev/null || true
             systemctl --user stop habitboard || true
         fi
+        [ -z "$settings" ] || cat "$settings" > "$config"
         if [ -z "$old" ]; then
             systemctl --user disable -q habitboard 2>/dev/null || true
             rm -f "$home/current" "$unit" "$command"
@@ -236,6 +276,7 @@ finish() {
         fi
         rm -rf "$new"
     fi
+    [ -z "$settings" ] || rm -f "$settings"
     [ -z "$work" ] || rm -rf "$work"
     exit "$1"
 }

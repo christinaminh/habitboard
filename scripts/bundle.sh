@@ -22,7 +22,7 @@ git archive HEAD | tar -xf - -C "$work/source"
 cd "$work/source"
 "$uv" build -q --wheel -o "$work/habitboard"
 "$uv" export -q --frozen --no-dev --no-emit-project --no-header -o "$work/habitboard/requirements.txt"
-cp -R install.sh helpers "$work/habitboard/"
+cp -R install.sh helpers deploy "$work/habitboard/"
 rm -f "$work/habitboard/.gitignore"
 printf '%s\n' "$version" > "$work/habitboard/VERSION"
 
