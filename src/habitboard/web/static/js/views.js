@@ -2,6 +2,7 @@
 import {check, h, ring, screenName, pencil, textOn, timeMark} from './dom.js';
 import {draggable} from './drag.js';
 import {flame, flameLevel} from './flames.js';
+import {foldButton, unfolded} from './folds.js';
 import {countParts, nesting} from './subtasks.js';
 import {formatDay, formatTime, t} from './i18n.js';
 
@@ -41,14 +42,15 @@ export function tabs(board, selected, actions) {
 /** Everyone's tasks: a row for each habit, a column for each person. */
 export function overview(board, screen, actions) {
   const rows = board.habits.filter(habit => habit.people.some(isOpen));
+  const parts = habit => rows.filter(row => row.parent_id === habit.id).length;
   return [
     draggable(h('div', {class: 'board', style: {'--people': board.people.length}},
       h('div', {class: 'board-row board-head'}, h('span', {class: 'board-name'}),
         h('div', {class: 'cells'}, ...board.people.map(p => personHead(p, actions)))),
-      ...rows.map(habit => boardRow(habit, board, isPart(habit, rows), actions)),
+      ...unfolded(rows).map(habit => boardRow(habit, board, isPart(habit, rows), parts(habit), actions)),
       rows.length ? null
         : h('p', {class: 'muted'}, board.habits.length ? t('nothing_due') : t('no_habits'))),
-    {ignore: '.cells', onEnd: actions.reorder, ...nesting(board.habits)}),
+    {ignore: '.cells, .fold', onEnd: actions.reorder, ...nesting(board.habits)}),
     rows.length ? h('p', {class: 'muted hint'}, t('row_hint')) : null,
     board.habits.length ? null : h('a', {class: 'primary button', href: adminAddress('#habits/new')}, t('add_habit')),
     suggestion(board, actions),
@@ -113,7 +115,7 @@ function personHead(person, actions) {
 /** Whether a habit is shown under the one it belongs to, which may not be due today. */
 const isPart = (habit, shown) => shown.some(other => other.id === habit.parent_id);
 
-function boardRow(habit, board, isNested, actions) {
+function boardRow(habit, board, isNested, partCount, actions) {
   const isShared = habit.people.length > 1;
   // Reasons for a shared habit are personal, so they stay on each person's page.
   const isOwn = habit.owner_id !== null;
@@ -138,6 +140,7 @@ function boardRow(habit, board, isNested, actions) {
         details && h('span', {class: 'muted'}, details),
         kind && h('span', {class: 'encouragement'}, kind),
         ...missed ? reasons(habit, isOwn && habit.people[0].why).slice(0, 1) : [])),
+    foldButton(habit.id, habit.name, partCount, actions.redraw),
     h('div', {class: 'cells'}, ...board.people.map(person => {
       const progress = habit.people.find(item => item.person_id === person.id);
       return progress ? cell(habit, progress, person, countParts(board, habit, person.id), actions) : h('span');
@@ -262,14 +265,21 @@ export function personView(board, person, actions) {
     .filter(progress => progress.person_id === person.id).map(progress => ({habit, progress})));
   const open = own.filter(({progress}) => isOpen(progress));
   const later = own.filter(({progress}) => !isOpen(progress));
-  const section = (title, items) => items.length ? [
-    h('h3', {}, title),
-    draggable(h('div', {class: 'habits'}, ...items.flatMap(item => [
-      habitCard(item, board, isPart(item.habit, items.map(other => other.habit)), actions),
+  const cards = items => {
+    const habits = items.map(item => item.habit);
+    const shown = unfolded(habits);
+    return items.filter(({habit}) => shown.includes(habit)).flatMap(item => [
+      habitCard(item, board, isPart(item.habit, habits),
+        habits.filter(part => part.parent_id === item.habit.id).length, actions),
       item.progress.ask_why && h('button', {
         class: 'plain', 'data-key': 'ask-why', onclick: () => actions.askReasons(person, [item]),
       }, t('reasons_ask')),
-    ]).filter(Boolean)), {ignore: '.minus, .plain', onEnd: actions.reorder, ...nesting(board.habits)}),
+    ]).filter(Boolean);
+  };
+  const section = (title, items) => items.length ? [
+    h('h3', {}, title),
+    draggable(h('div', {class: 'habits'}, ...cards(items)),
+      {ignore: '.minus, .plain, .fold', onEnd: actions.reorder, ...nesting(board.habits)}),
   ] : [];
   return [
     h('div', {class: 'person-page', style: colors(person.color)},
@@ -310,7 +320,7 @@ export function consistencyText({consistency: {done, due, unit}}) {
   return due ? t(`consistency_${unit}`, {done, due}) : t('no_history');
 }
 
-function habitCard({habit, progress}, board, isNested, actions) {
+function habitCard({habit, progress}, board, isNested, partCount, actions) {
   const isCount = habit.goal.kind === 'count';
   const parts = countParts(board, habit, progress.person_id);
   const details = [habit.cue, progressDetails(habit, progress, parts)].filter(Boolean).join(' · ');
@@ -332,7 +342,8 @@ function habitCard({habit, progress}, board, isNested, actions) {
     'aria-label': t('take_one_away', {habit: habit.name}),
     onclick: () => actions.takeAway(habit, progress),
   }, '−') : null;
-  return h('div', {class: `habit ${markState(habit, progress)}`, 'data-item': habit.id, 'data-parent': isNested && habit.parent_id}, card, minus);
+  return h('div', {class: `habit ${markState(habit, progress)}`, 'data-item': habit.id, 'data-parent': isNested && habit.parent_id},
+    card, foldButton(habit.id, habit.name, partCount, actions.redraw), minus);
 }
 
 function streaks(person, items, actions) {

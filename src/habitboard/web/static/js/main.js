@@ -8,6 +8,7 @@ import {formatTime, loadStrings, setLocale, t} from './i18n.js';
 import {isHeld, whenFree} from './drag.js';
 import {connect} from './live.js';
 import * as night from './night.js';
+import {setFolded} from './folds.js';
 import {arrange, partsOf} from './subtasks.js';
 import * as views from './views.js';
 
@@ -260,6 +261,8 @@ function remove(habitId, personId, ids) {
 }
 
 const actions = {
+  redraw: () => render(),
+
   select(id) {
     location.hash = id === 'everyone' ? id : `person-${id}`;
     history.close(); // Tapping the same person again leads back to this week.
@@ -337,6 +340,7 @@ const actions = {
       board.habits = arrange(habits);
     }, async () => (await api.orderHabits(order, next)).revision);
     const parent = move && board.habits.find(habit => habit.id === move.parent_id);
+    if (parent) setFolded(parent.id, false); // Show where it went.
     toast(parent ? t('moved_into', {habit: moved.name, parent: parent.name}) : t('suggest_moved'),
       () => put(before, back));
     put(ids, move);

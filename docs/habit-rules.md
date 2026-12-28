@@ -58,7 +58,8 @@ Anyone can fill in or undo the last 7 days. Older days need the admin password.
 ## Changing a habit
 
 Tap a habit's name on the main screen to change its name, icon, schedule, goal or time of day, or to take
-it off the board. This needs the admin password, and saving leads back to the board. A new schedule or
+it off the board. Changing a habit needs no password, but adding one or taking it off the board does. Saving
+leads back to the board. A new schedule or
 goal counts from today, so past days stay as they were.
 
 ## Subtasks
@@ -73,6 +74,7 @@ it a subtask, or choose **Part of** when you edit it. Drag it out again to make 
 - A subtask cannot have subtasks. The habit it belongs to is a checkbox, not a count, and is for the same
   person or for everyone.
 - Taking a habit off the board leaves its subtasks as habits of their own.
+- The arrow beside a habit folds its subtasks away. Each screen remembers this for itself.
 
 ## The order of the board
 

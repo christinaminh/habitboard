@@ -2,6 +2,7 @@
 import * as api from './api.js';
 import {check, h} from './dom.js';
 import {burn, flame, ignite, levelWhenDone} from './flames.js';
+import {foldButton, unfolded} from './folds.js';
 import {formatDay, t} from './i18n.js';
 import {colors, consistencyText, pageHead, streakText} from './views.js';
 
@@ -67,7 +68,7 @@ export function historyView(board, {personId, habitId, isMonth}, redraw, toast) 
       h('strong', {}, title),
       h('button', {class: 'chip', 'data-key': 'later', 'aria-label': t('later'), disabled: back === 0, onclick: move(1)}, '▶')),
     ...habitId !== null ? oneHabit(habits, habitId, board, change)
-      : isMonth ? month(habits, board, openWeek) : week(habits, personId, board, change),
+      : isMonth ? month(habits, board, openWeek, redraw) : week(habits, personId, board, change, redraw),
     h('p', {class: 'muted'}, isMonth && habitId === null ? t('month_hint') : t('history_hint')))];
 }
 
@@ -94,6 +95,10 @@ function placeholder(habits) {
 /** Subtasks are indented under the habit they belong to. */
 const isPart = (habit, habits) => habits.some(other => other.habit_id === habit.parent_id);
 
+const listed = habits => unfolded(habits, habit => habit.habit_id);
+const fold = (habit, habits, redraw) => foldButton(habit.habit_id, habit.name,
+  habits.filter(part => part.parent_id === habit.habit_id).length, redraw);
+
 function heads(days, board, isMonth) {
   // A month has no room for every number.
   return days.map(({day}, n) => h('span', {class: `grid-head ${day === board.day ? 'today' : ''}`, 'aria-hidden': 'true'},
@@ -102,25 +107,26 @@ function heads(days, board, isMonth) {
 }
 
 /** A row for each habit and a column for each day, to see and correct. */
-function week(habits, personId, board, change) {
+function week(habits, personId, board, change, redraw) {
   if (!habits?.length) return [placeholder(habits)];
   return [h('div', {class: 'grid week-grid'},
     h('div', {class: 'grid-row grid-top'}, h('span'), ...heads(habits[0].days, board)),
-    ...habits.map(habit => h('div', {class: `grid-row ${isPart(habit, habits) ? 'is-part' : ''}`},
-      h('a', {class: 'grid-name', href: `#person-${personId}-${habit.habit_id}`},
-        h('span', {'aria-hidden': 'true'}, habit.icon || '•'), h('span', {}, habit.name)),
+    ...listed(habits).map(habit => h('div', {class: `grid-row ${isPart(habit, habits) ? 'is-part' : ''}`},
+      h('div', {class: 'grid-label'}, h('a', {class: 'grid-name', href: `#person-${personId}-${habit.habit_id}`},
+        h('span', {'aria-hidden': 'true'}, habit.icon || '•'), h('span', {}, habit.name)), fold(habit, habits, redraw)),
       ...habit.days.map(day => dayButton(habit, day, change, day.status === 'done' ? check() : '')))))];
 }
 
 /** The same for a whole month. The squares are too small to tap one by one, so they open their week. */
-function month(habits, board, openWeek) {
+function month(habits, board, openWeek, redraw) {
   if (!habits?.length) return [placeholder(habits)];
   const {days} = habits[0];
   const last = days.findLast(({day}) => day <= board.day).day;
   return [h('div', {class: 'grid month-grid', style: {'--days': days.length}},
     h('div', {class: 'grid-row grid-top'}, h('span'), h('span', {class: 'squares'}, ...heads(days, board, true))),
-    ...habits.map(habit => h('div', {class: `grid-row ${isPart(habit, habits) ? 'is-part' : ''}`},
-      h('span', {class: 'grid-name'}, h('span', {'aria-hidden': 'true'}, habit.icon || '•'), h('span', {}, habit.name)),
+    ...listed(habits).map(habit => h('div', {class: `grid-row ${isPart(habit, habits) ? 'is-part' : ''}`},
+      h('div', {class: 'grid-label'}, h('span', {class: 'grid-name'},
+        h('span', {'aria-hidden': 'true'}, habit.icon || '•'), h('span', {}, habit.name)), fold(habit, habits, redraw)),
       h('button', {
         class: 'squares', 'aria-label': t('month_row', {
           habit: habit.name, done: habit.days.filter(day => day.status === 'done').length,

@@ -291,6 +291,8 @@
   "drop_own": "Its own habit",
   "drop_part": "Subtask of {habit}",
   "moved_into": "{habit} is now part of {parent}",
+  "needs_password": "This needs the admin password.",
+  "subtasks_of": {"one": "{habit}: {count} subtask", "other": "{habit}: {count} subtasks"},
   "parts_done": "{done} of {total} subtasks",
   "part_of": "Part of",
   "part_of_none": "Nothing, it's its own habit",

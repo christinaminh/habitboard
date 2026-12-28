@@ -141,6 +141,40 @@ def test_subtasks_on_a_persons_page(url: str, open_screen: OpenScreen) -> None:
     expect(card(page, "Vitamins")).not_to_have_class(DONE)
 
 
+def test_folding_subtasks_away(url: str, open_screen: OpenScreen) -> None:
+    page, other = (open_screen(f"{url}/screen/living-room") for _ in range(2))
+    fold = page.get_by_role("button", name="Vitamins: 2 subtasks")
+    expect(fold).to_have_attribute("aria-expanded", "true")
+
+    fold.tap()
+    expect(names(page)).to_have_text(["Vitamins", "Read"])
+    expect(names(other)).to_have_text(VITAMINS)  # Each screen has its own.
+    # The habit still finishes all of it, and shows part of it.
+    cell(other, "Fish oil", "Ada").tap()
+    expect(cell(page, "Vitamins", "Ada")).to_have_text("1/2")
+    cell(page, "Vitamins", "Ada").tap()
+    expect(cell(other, "Vitamin D", "Ada")).to_have_class(DONE)
+
+    # The other pages and a reload keep it folded.
+    page.reload()
+    expect(names(page)).to_have_text(["Vitamins", "Read"])
+    page.locator(".tab", has_text="Ada").tap()
+    grid = page.locator(".grid-row .grid-name")
+    expect(grid.filter(has_text="Vitamin D")).to_have_count(0)
+    page.get_by_role("link", name="Today").tap()
+    expect(card(page, "Vitamins")).to_be_visible()
+    expect(card(page, "Fish oil")).to_have_count(0)
+    page.get_by_role("link", name="Month").tap()
+    expect(grid.filter(has_text="Vitamins")).to_be_visible()
+    expect(grid.filter(has_text="Vitamin D")).to_have_count(0)
+
+    # A new subtask unfolds it, to show where it went.
+    page.locator(".tab", has_text="Everyone").tap()
+    expect(names(page)).to_have_text(["Vitamins", "Read"])
+    drag(page, rows(page).last, rows(page).first, hold=0.5, share=0.5)
+    expect(subtasks(page)).to_have_text(["Vitamin D", "Fish oil", "Read"])
+
+
 def test_subtasks_in_the_settings(service: BoardService, url: str, open_screen: OpenScreen) -> None:
     service.store.save_password_hash(hash_password(PASSWORD))
     page = open_screen(f"{url}/admin")
