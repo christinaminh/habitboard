@@ -2,7 +2,7 @@ import re
 from datetime import time, timedelta
 
 import pytest
-from playwright.sync_api import Browser, Locator, Page, expect
+from playwright.sync_api import Browser, Page, expect
 
 from habitboard.core.habits import Checkbox, Daily, Rule
 from habitboard.core.screens import Night, NightMode
@@ -11,10 +11,11 @@ from tests.browser.conftest import OpenScreen
 
 pytestmark = pytest.mark.browser
 
-BURNING = (
-    "getAnimations({subtree: true})"
-    ".filter(a => a.animationName === 'flicker' && a.playState === 'running').length"
-)
+# Checked in one step inside the page, because an update can redraw it at any moment.
+MOVING = """key => document.querySelector(key)?.getAnimations({subtree: true})
+    .some(a => a.animationName === 'flicker' && a.playState === 'running')"""
+NO_FIRE = """() => [...document.querySelectorAll('.burn')]
+    .every(fire => getComputedStyle(fire).opacity === '0')"""
 
 
 def set_night(service: BoardService, mode: NightMode) -> None:
@@ -39,31 +40,23 @@ def streaks(service: BoardService) -> dict[int, int]:
     return ids
 
 
-def moving(element: Locator) -> int:
-    return int(element.evaluate(f"el => el.{BURNING}"))
-
-
 def test_flames_grow_with_the_streak_and_then_rest(
     streaks: dict[int, int], url: str, open_screen: OpenScreen
 ) -> None:
     page = open_screen(f"{url}/screen/living-room#person-1-today")
-    rows = page.locator(".streak-row")
-    expect(rows.filter(has_text="Streak 2").locator(".flame")).to_have_count(0)
     for length, level in ((6, 1), (29, 2), (99, 3)):
-        name = page.locator(".streak-row", has=page.get_by_text(f"Streak {length}", exact=True))
-        expect(name.locator(".flame")).to_have_class(re.compile(rf"level-{level}\b"))
+        flame = page.locator(f'[data-flame="streak-{streaks[length]}"]')
+        expect(flame).to_have_class(re.compile(rf"level-{level}\b"))
+    expect(page.locator(f'[data-flame="streak-{streaks[2]}"]')).to_have_count(0)
 
     # It starts when it is scrolled into view, and stops by itself.
-    last = page.locator(f'[data-flame="streak-{streaks[99]}"]')
+    key = f'[data-flame="streak-{streaks[99]}"]'
+    last = page.locator(key)
     expect(last).not_to_have_class(re.compile("lit"))
     last.scroll_into_view_if_needed()
     expect(last).to_have_class(re.compile("lit"))
-    assert moving(last) > 0
-    page.wait_for_function(
-        f"key => document.querySelector(key).{BURNING} === 0",
-        arg=f'[data-flame="streak-{streaks[99]}"]',
-        timeout=8000,
-    )
+    page.wait_for_function(MOVING, arg=key)
+    page.wait_for_function(f"key => !({MOVING})(key)", arg=key, timeout=10000)
 
 
 def test_finishing_a_habit_sets_its_check_mark_on_fire(
@@ -71,10 +64,10 @@ def test_finishing_a_habit_sets_its_check_mark_on_fire(
 ) -> None:
     page = open_screen(f"{url}/screen/living-room")
     for length, level in ((2, 1), (6, 2), (29, 3), (99, 4)):
-        mark = page.locator(f'[data-key="cell-{streaks[length]}-1"]')
+        key = f'[data-key="cell-{streaks[length]}-1"]'
+        mark = page.locator(key)
         mark.tap()
-        expect(mark.locator(f".burn-{level}")).to_be_attached()
-        assert moving(mark) > 0
+        page.wait_for_function(MOVING, arg=f"{key} .burn-{level}")
     # Undone at once, there is nothing to celebrate.
     page.get_by_role("button", name="Undo").tap()
     expect(mark.locator(".burn")).to_have_count(0)
@@ -105,8 +98,8 @@ def quiet(page: Page, habit: int) -> None:
     mark = page.locator(f'[data-key="cell-{habit}-1"]')
     mark.tap()
     expect(mark).to_have_class(re.compile("is-done"))
-    fire = mark.locator(".burn")
-    assert fire.count() == 0 or fire.evaluate("el => getComputedStyle(el).opacity") == "0"
+    page.wait_for_timeout(500)  # A fire would be at its brightest.
+    assert page.evaluate(NO_FIRE)
 
 
 def test_no_fire_at_night(
