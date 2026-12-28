@@ -20,6 +20,7 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - Tapping a habit's name on the board opens it for editing.
 - Subtasks, which can be done one by one or all at once with the habit they belong to.
 - Past days as a grid of habits and days, by week or month. A person's page opens on it.
+- Flames beside streaks that grow at 3, 7, 30 and 100 days, and around a check mark that was just tapped.
 - Setup on a wall screen with its own keyboard, or on a phone with a QR code.
 - Night mode for each screen: dimmed or off, with wake on touch. On a Raspberry Pi the backlight follows.
 - A notice when a screen loses its connection, and kiosks that wait for the server.

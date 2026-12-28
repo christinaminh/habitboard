@@ -1,6 +1,7 @@
 /** Builds the page from the board's state. Every tap goes back through `actions`. */
 import {check, h, ring, screenName, pencil, textOn, timeMark} from './dom.js';
 import {draggable} from './drag.js';
+import {flame, flameLevel} from './flames.js';
 import {countParts, nesting} from './subtasks.js';
 import {formatDay, formatTime, t} from './i18n.js';
 
@@ -336,10 +337,12 @@ function habitCard({habit, progress}, board, isNested, actions) {
 
 function streaks(person, items, actions) {
   const written = items.filter(({progress}) => progress.why);
+  const hasFlames = items.some(({progress}) => flameLevel(progress.streak));
   return h('section', {class: 'streaks'},
     h('h3', {}, t('streaks')),
     h('p', {class: 'muted'}, t('streak_all', {streak: streakText(person.streak)})),
     ...items.map(({habit, progress}) => h('div', {class: 'streak-row'},
+      hasFlames ? h('span', {class: 'flame-box'}, flame(progress.streak, `streak-${habit.id}`)) : null,
       h('span', {class: 'streak-name'}, h('strong', {}, habit.name),
         h('span', {class: 'muted'}, consistencyText(progress), ' · ', streakText(progress.streak))),
       recentDays(progress))),

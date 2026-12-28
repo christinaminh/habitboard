@@ -1,6 +1,7 @@
 /** A person's past days as a grid: a week or a month of every habit, or a month of one. */
 import * as api from './api.js';
 import {check, h} from './dom.js';
+import {burn, flame, ignite, levelWhenDone} from './flames.js';
 import {formatDay, t} from './i18n.js';
 import {colors, consistencyText, pageHead, streakText} from './views.js';
 
@@ -54,7 +55,7 @@ export function historyView(board, {personId, habitId, isMonth}, redraw, toast) 
   const title = !isMonth
     ? `${formatDay(start, {month: 'short', day: 'numeric'})} – ${formatDay(end, {month: 'short', day: 'numeric'})}`
     : formatDay(start, {month: 'long', year: 'numeric'});
-  const change = (habit, day) => edit(habit, day, personId, toast);
+  const change = (habit, day) => edit(habit, day, personId, toast, day.day === board.day);
   const openWeek = day => {
     wanted = Math.floor((Date.parse(board.day) - Date.parse(day)) / DAY_MS / 7);
     location.hash = `person-${personId}`;
@@ -147,7 +148,7 @@ function oneHabit(habits, habitId, board, change) {
       ...Array.from({length: first}, () => h('span')),
       ...habit.days.map(day => dayButton(habit, day, change, String(Number(day.day.slice(8))), false))),
     h('p', {}, consistencyText(habit)),
-    h('p', {class: 'muted'}, streakText(habit.streak), ' · ', t('longest', {streak: streakText(
+    h('p', {class: 'muted'}, flame(habit.streak, 'streak'), ' ', streakText(habit.streak), ' · ', t('longest', {streak: streakText(
       {...habit.streak, current: habit.streak.longest})})),
   ];
 }
@@ -163,12 +164,16 @@ function dayButton(habit, day, change, text, showAmount = true) {
         : t(`status_${day.status}`),
     }),
     onclick: () => change(habit, day),
-  }, isPart && showAmount ? h('span', {}, String(day.amount)) : text);
+  }, isPart && showAmount ? h('span', {}, String(day.amount)) : text,
+  day.status === 'done' ? burn(`day-${habit.habit_id}-${day.day}`) : null);
 }
 
-async function edit(habit, day, personId, toast) {
+async function edit(habit, day, personId, toast, isToday) {
   const amount = habit.goal.kind === 'count' ? await askAmount(habit, day) : Number(day.amount === 0);
   if (amount === null) return;
+  if (isToday && day.status !== 'done') {
+    ignite([[`day-${habit.habit_id}-${day.day}`, levelWhenDone(habit.streak, day.status === 'pending')]]);
+  }
   try {
     await api.setAmount(habit.habit_id, personId, day.day, amount);
     // The board's next revision redraws this page.

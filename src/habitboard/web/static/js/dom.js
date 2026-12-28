@@ -20,7 +20,7 @@ export function screenName(slug) {
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-function svg(tag, attributes, ...children) {
+export function svg(tag, attributes, ...children) {
   const el = document.createElementNS(SVG, tag);
   for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
   el.append(...children);

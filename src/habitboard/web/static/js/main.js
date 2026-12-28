@@ -1,6 +1,7 @@
 import * as api from './api.js';
 import './keyboard.js';
 import {h, screenName} from './dom.js';
+import * as flames from './flames.js';
 import * as history from './history.js';
 import {askReasons} from './reasons.js';
 import {formatTime, loadStrings, setLocale, t} from './i18n.js';
@@ -35,7 +36,7 @@ let saving = 0;
 let idleTimer;
 let queue = Promise.resolve();
 let toastTimer;
-let fresh = {keys: [], at: -Infinity}; // What was just finished here
+let fresh = {marks: [], at: -Infinity}; // What was just finished here
 const lastTap = new Map();
 
 const screen = () => board?.screens.find(item => item.slug === slug) ?? null;
@@ -71,6 +72,7 @@ function render() {
   const page = person && (history.parse(location.hash) ?? history.parse(`#person-${id}`));
   const past = page && !page.isToday ? page : null;
   if (!past) history.close();
+  flames.open(`${id}${location.hash}`);
   const content = past ? history.historyView(board, past, render, toast) : person
     ? views.personView(board, person, actions) : views.overview(board, screen(), actions);
   el('main').replaceChildren(...content.filter(Boolean));
@@ -82,11 +84,15 @@ function render() {
 /** Animate a habit that was just finished, carrying on if the page is drawn again meanwhile. */
 function celebrate() {
   const elapsed = performance.now() - fresh.at;
-  if (elapsed > CELEBRATE_MS) return;
-  for (const key of fresh.keys) {
+  for (const {key, habitId, personId} of fresh.marks) {
     const mark = document.querySelector(`[data-key="${key}"] .mark`);
-    mark?.classList.add('just-done');
-    mark?.style.setProperty('animation-delay', `${-elapsed}ms`);
+    // It may have been undone right away.
+    if (!mark || find(habitId, personId)?.progress.status !== 'done') continue;
+    const fire = flames.burn(key);
+    if (fire) mark.append(fire);
+    if (elapsed > CELEBRATE_MS) continue;
+    mark.classList.add('just-done');
+    mark.style.setProperty('animation-delay', `${-elapsed}ms`);
   }
 }
 
@@ -176,9 +182,13 @@ function add(habit, progress) {
   const finishes = progress.status !== 'done' && progress.amount + 1 >= habit.goal.target;
   const also = finishes ? alsoDone(habit, progress) : [];
   if (finishes) {
-    const keys = [habit, ...also.map(item => item.habit)]
-      .flatMap(({id: habitId}) => [`cell-${habitId}-${person_id}`, `habit-${habitId}`]);
-    fresh = {keys, at: performance.now()};
+    const marks = [{habit, progress}, ...also].flatMap(item => {
+      const level = flames.levelWhenDone(item.progress.streak, item.progress.due_today);
+      return [`cell-${item.habit.id}-${person_id}`, `habit-${item.habit.id}`]
+        .map(key => ({key, level, habitId: item.habit.id, personId: person_id}));
+    });
+    fresh = {marks, at: performance.now()};
+    flames.ignite(marks.map(({key, level}) => [key, level]));
   }
   const finished = [progress, ...also.map(item => item.progress)];
   const isLast = finishes && progress.due_today && board.habits.every(other => other.people.every(

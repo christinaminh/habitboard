@@ -29,6 +29,10 @@ starts the first time.
   week, or its daily goal, applies to the whole current week.
 - Switching between day-based and weekly schedules starts a new streak.
 
+A flame shows beside a streak from 3 days, and grows at 7, 30 and 100 days. For weekly schedules that is
+2, 4, 12 and 26 weeks. Finishing a habit with a flame sets its check mark on fire for 2 seconds. Nothing
+moves during a screen's night hours, or on a device set to reduce motion.
+
 **A person's streak** counts days on which everything they had due got done, including shared habits.
 A weekly habit counts on the last day of its week.
 
