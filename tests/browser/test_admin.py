@@ -94,9 +94,10 @@ def test_editing_a_habit_from_its_row(
     service.store.save_password_hash(hash_password(PASSWORD))
     page, other = (open_screen(f"{url}/screen/living-room") for _ in range(2))
 
+    # No password is needed.
     page.locator(".board-name", has_text="Read").tap()
-    log_in(page)
     expect(page.get_by_label("Name", exact=True)).to_have_value("Read")
+    expect(page.locator("#nav a")).to_have_count(1)
     page.get_by_label("Name", exact=True).fill("Read a book")
     page.get_by_role("button", name="Save").tap()
 
@@ -105,7 +106,16 @@ def test_editing_a_habit_from_its_row(
         expect(screen.locator(".board-name", has_text="Read a book")).to_be_visible()
     expect(page.locator(".cell.is-done")).to_have_count(0)
 
-    # Still logged in for a moment, and canceling leads back too.
+    # Taking it off the board needs one, and then comes back to the editor.
+    page.locator(".board-name", has_text="Read a book").tap()
+    page.get_by_role("button", name="Archive habit").tap()
+    log_in(page)
+    expect(page.get_by_label("Name", exact=True)).to_have_value("Read a book")
+    page.get_by_role("button", name="Archive habit").tap()
+    expect(page).to_have_url(re.compile("/screen/living-room"))
+    expect(other.locator(".board-name", has_text="Read a book")).to_have_count(0)
+
+    # Canceling leads back too.
     page.locator(".board-name", has_text="Water").tap()
     page.get_by_role("button", name="Cancel").tap()
     expect(page).to_have_url(re.compile("/screen/living-room"))
@@ -115,7 +125,7 @@ def test_editing_a_habit_from_its_row(
     page.get_by_role("link", name="Habits").tap()
     page.locator(".item-main", has_text="Water").tap()
     page.get_by_role("button", name="Cancel").tap()
-    expect(page.locator(".item")).to_have_count(3)
+    expect(page.locator(".item[data-item]")).to_have_count(2)
 
 
 def test_editing_without_a_connection_stays_on_the_board(url: str, open_screen: OpenScreen) -> None:

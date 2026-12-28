@@ -78,8 +78,9 @@ export const logout = () => request('/admin/session', {method: 'DELETE'});
 
 export const habits = () => result(request('/admin/habits'));
 export const addHabit = body => request('/admin/habits', post(body));
-export const updateHabit = (id, body) => request(`/admin/habits/${id}`, put(body));
-export const studies = name => result(request('/admin/studies', post({name})));
+export const habit = id => result(request(`/habits/${id}`));
+export const updateHabit = (id, body) => request(`/habits/${id}`, put(body));
+export const studies = name => result(request('/studies', post({name})));
 export const archiveHabit = id => request(`/admin/habits/${id}/archive`, {method: 'POST'});
 export const restoreHabit = id => request(`/admin/habits/${id}/restore`, {method: 'POST'});
 

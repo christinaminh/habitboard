@@ -15,13 +15,17 @@ const ICONS = [
 const TIMES = ['morning', 'afternoon', 'evening', 'night', 'any'];
 
 export async function render(app, argument, board) {
-  const habits = await api.habits();
-  if (argument === 'new') return editor(app, null, habits, board);
-  if (argument) {
-    const habit = habits.find(item => item.id === Number(argument));
-    if (habit) return editor(app, habit, habits, board);
+  if (Number(argument)) {
+    try {
+      return await editor(app, await api.habit(Number(argument)), board.habits, board);
+    } catch (error) {
+      if (error.code !== 'not_found') throw error;
+      app.close('habits'); // Someone just took it off the board.
+      return [];
+    }
   }
-  return list(app, habits, board);
+  const habits = await api.habits();
+  return argument === 'new' ? editor(app, null, habits, board) : list(app, habits, board);
 }
 
 function list(app, habits, board) {
@@ -243,10 +247,16 @@ async function editor(app, habit, allHabits, board) {
     habit && !habit.archived_on ? h('div', {class: 'actions'}, h('button', {
       class: 'secondary danger',
       onclick: async () => {
-        await api.archiveHabit(habit.id).then(() => app.notify(t('archived_name', {name: habit.name})),
-          () => app.notify(t('error_save')));
+        try {
+          await api.archiveHabit(habit.id);
+          app.notify(t('archived_name', {name: habit.name}));
+        } catch (error) {
+          if (error.code === 'login_required') return app.logIn();
+          app.notify(t('error_save'));
+        }
         app.close('habits');
       },
-    }, t('archive_habit')), h('small', {class: 'muted'}, isParent ? t('archive_parent_hint') : t('archive_hint'))) : null,
+    }, t('archive_habit')), h('small', {class: 'muted'}, isParent ? t('archive_parent_hint') : t('archive_hint'),
+      app.isLoggedIn() ? null : ` ${t('needs_password')}`)) : null,
   ];
 }

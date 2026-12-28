@@ -22,6 +22,8 @@ def test_openapi_describes_the_api(client: TestClient) -> None:
         "/api/v1/history",
         "/api/v1/history/{habit_id}/{person_id}/{day}",
         "/api/v1/habits/order",
+        "/api/v1/habits/{habit_id}",
+        "/api/v1/studies",
         "/api/v1/suggestions/{key}/accept",
         "/api/v1/suggestions/{key}/dismiss",
         "/api/v1/completions",

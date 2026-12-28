@@ -39,6 +39,7 @@ from habitboard.auth import (
     csrf_token,
 )
 from habitboard.backup import Backups
+from habitboard.core.habits import Habit
 from habitboard.core.reasons import Topic, find_topic
 from habitboard.images import MAX_BYTES, BadImageError
 from habitboard.storage.store import NotFoundError
@@ -53,6 +54,7 @@ ERRORS: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorOut, "description": "Not found"},
     409: {"model": ErrorOut, "description": "Not allowed"},
 }
+EDIT_ERRORS: dict[int | str, dict[str, Any]] = {status: ERRORS[status] for status in (404, 409)}
 
 
 def is_admin(auth: Auth, request: Request) -> bool:
@@ -88,7 +90,13 @@ def admin_router(admin: AdminService, auth: Auth, backups: Backups | None) -> AP
             address=_address(request),
         )
 
-    public = APIRouter(prefix="/api/v1", tags=["login"])
+    def find_active(habit_id: int) -> Habit:
+        for habit in admin.habits():
+            if habit.id == habit_id and habit.archived_on is None:
+                return habit
+        raise NotFoundError(f"habit {habit_id}")
+
+    public = APIRouter(prefix="/api/v1")
     private = APIRouter(
         prefix="/api/v1/admin",
         tags=["admin"],
@@ -96,12 +104,12 @@ def admin_router(admin: AdminService, auth: Auth, backups: Backups | None) -> AP
         responses=ERRORS,
     )
 
-    @public.get("/session")
+    @public.get("/session", tags=["login"])
     def get_session(request: Request) -> SessionOut:
         """Say whether setup or a login is needed."""
         return session(request, request.cookies.get(COOKIE))
 
-    @public.get("/setup/qr.svg", response_class=Response)
+    @public.get("/setup/qr.svg", tags=["login"], response_class=Response)
     def setup_code(request: Request) -> Response:
         """A QR code of this page's address, to go on with setup on a phone."""
         image = BytesIO()
@@ -109,7 +117,7 @@ def admin_router(admin: AdminService, auth: Auth, backups: Backups | None) -> AP
         code.save(image, kind="svg", xmldecl=False, border=4, light="#fff", omitsize=True)
         return Response(image.getvalue(), media_type="image/svg+xml")
 
-    @public.post("/setup", status_code=201, responses={409: ERRORS[409]})
+    @public.post("/setup", tags=["login"], status_code=201, responses={409: ERRORS[409]})
     def set_up(body: SetupIn, request: Request, response: Response) -> SessionOut:
         """Create the household and the admin password. Works once, on a new install."""
         people = [person.to_domain() for person in body.people]
@@ -118,11 +126,43 @@ def admin_router(admin: AdminService, auth: Auth, backups: Backups | None) -> AP
         set_cookie(response, token)
         return session(request, token)
 
-    @public.post("/session", responses={401: ERRORS[401], 429: {"model": ErrorOut}})
+    @public.post("/session", tags=["login"], responses={401: ERRORS[401], 429: {"model": ErrorOut}})
     def login(body: PasswordIn, request: Request, response: Response) -> SessionOut:
         token = auth.login(body.password, _client(request))
         set_cookie(response, token)
         return session(request, token)
+
+    @public.post("/studies", tags=["habits"])
+    def studies(body: NameIn) -> StudiesOut:
+        """Return the studies to choose from, and which fits a habit's name."""
+        return StudiesOut(
+            found=find_topic(body.name),
+            studies=[study for topic in Topic if (study := StudyOut.of(topic))],
+        )
+
+    @public.get("/habits/{habit_id}", tags=["habits"], responses={404: ERRORS[404]})
+    def habit(habit_id: int) -> AdminHabitOut:
+        """Return everything about a habit on the board, to edit it."""
+        return AdminHabitOut.of(find_active(habit_id))
+
+    @public.put("/habits/{habit_id}", tags=["habits"], responses=EDIT_ERRORS)
+    def update_habit(habit_id: int, body: HabitEdit) -> AdminHabitOut:
+        """Change a habit on the board. A new schedule or goal applies from today."""
+        find_active(habit_id)
+        return AdminHabitOut.of(
+            admin.update_habit(
+                habit_id,
+                body.name,
+                body.icon,
+                body.schedule_in(),
+                body.goal_in(),
+                body.time_of_day,
+                body.cue,
+                body.small_step,
+                body.topic,
+                body.parent_id,
+            )
+        )
 
     @private.delete("/session", status_code=204)
     def logout(request: Request, response: Response) -> None:
@@ -255,32 +295,6 @@ def admin_router(admin: AdminService, auth: Auth, backups: Backups | None) -> AP
                 body.name,
                 body.icon,
                 body.owner_id,
-                body.schedule_in(),
-                body.goal_in(),
-                body.time_of_day,
-                body.cue,
-                body.small_step,
-                body.topic,
-                body.parent_id,
-            )
-        )
-
-    @private.post("/studies")
-    def studies(body: NameIn) -> StudiesOut:
-        """Return the studies to choose from, and which fits a habit's name."""
-        return StudiesOut(
-            found=find_topic(body.name),
-            studies=[study for topic in Topic if (study := StudyOut.of(topic))],
-        )
-
-    @private.put("/habits/{habit_id}")
-    def update_habit(habit_id: int, body: HabitEdit) -> AdminHabitOut:
-        """Change a habit. A new schedule or goal applies from today."""
-        return AdminHabitOut.of(
-            admin.update_habit(
-                habit_id,
-                body.name,
-                body.icon,
                 body.schedule_in(),
                 body.goal_in(),
                 body.time_of_day,

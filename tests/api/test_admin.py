@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from typing import Any
 
@@ -88,6 +89,28 @@ def test_every_admin_route_needs_a_login(client: TestClient) -> None:
     assert checked > 5
 
 
+def test_editing_a_habit_needs_no_login(admin: TestClient) -> None:
+    habit, old = add_habit(admin)["id"], add_habit(admin)["id"]
+    admin.post(f"/api/v1/admin/habits/{old}/archive")
+    admin.cookies.clear()
+
+    before = admin.get(f"/api/v1/habits/{habit}").json()
+    assert (before["name"], before["archived_on"]) == ("Stretch", None)
+    body = {**STRETCH, "name": "Yoga"}
+    assert admin.put(f"/api/v1/habits/{habit}", json=body).json()["name"] == "Yoga"
+    assert [item["name"] for item in board(admin)["habits"]] == ["Yoga"]
+
+    # Only what is on the board, and nothing else about a habit.
+    assert admin.get(f"/api/v1/habits/{old}").status_code == 404
+    assert admin.put(f"/api/v1/habits/{old}", json=body).status_code == 404
+    assert admin.post("/api/v1/admin/habits", json={**body, "owner_id": None}).status_code == 401
+    assert admin.post(f"/api/v1/admin/habits/{habit}/archive").status_code == 401
+    # A form on another website cannot send this.
+    text = {"Content-Type": "text/plain"}
+    response = admin.put(f"/api/v1/habits/{habit}", content=json.dumps(body), headers=text)
+    assert response.status_code == 422
+
+
 def test_sessions_expire(admin: TestClient, clock: Clock) -> None:
     clock.now += timedelta(days=8)
 
@@ -146,7 +169,7 @@ def test_editing_a_habit_leaves_earlier_days_alone(admin: TestClient, clock: Clo
 
     goal = {"kind": "count", "target": 3, "unit": "times"}
     body = {**STRETCH, "name": "Stretch more", "goal": goal}
-    assert admin.put(f"/api/v1/admin/habits/{habit['id']}", json=body).status_code == 200
+    assert admin.put(f"/api/v1/habits/{habit['id']}", json=body).status_code == 200
 
     [shown] = board(admin)["habits"]
     assert (shown["name"], shown["goal"]) == ("Stretch more", goal)
@@ -304,7 +327,7 @@ def test_asks_for_a_reason_only_after_a_few_misses(admin: TestClient, clock: Clo
 
 
 def test_the_form_can_look_up_a_study(admin: TestClient) -> None:
-    body = admin.post("/api/v1/admin/studies", json={"name": "Drink water"}).json()
+    body = admin.post("/api/v1/studies", json={"name": "Drink water"}).json()
 
     assert body["found"] == "water"
     assert "none" not in [study["topic"] for study in body["studies"]]

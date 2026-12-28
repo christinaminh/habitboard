@@ -163,7 +163,7 @@ def test_editing_and_archiving(admin: TestClient, vitamins: list[int]) -> None:
         current = next(h for h in admin.get("/api/v1/admin/habits").json() if h["id"] == habit)
         fields = ("name", "icon", "schedule", "goal", "parent_id")
         body = {**{key: current[key] for key in fields}, **changes}
-        return admin.put(f"/api/v1/admin/habits/{habit}", json=body).status_code
+        return admin.put(f"/api/v1/habits/{habit}", json=body).status_code
 
     parent, first, second, iron = vitamins
     assert edit(parent, goal={"kind": "count", "target": 2, "unit": ""}) == 409

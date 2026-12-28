@@ -87,6 +87,9 @@ def drag(
     It ends just past the target, or at a share of its height: 0.5 is right on it.
     """
     boxes = item.bounding_box(), target.bounding_box()
+    if not all(boxes):  # The page was just drawn again.
+        page.wait_for_timeout(300)
+        boxes = item.bounding_box(), target.bounding_box()
     assert boxes[0] and boxes[1]
     x = boxes[0]["x"] + min(40, boxes[0]["width"] / 2)
     start, end = (box["y"] + box["height"] / 2 for box in boxes if box)

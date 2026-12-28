@@ -1,4 +1,4 @@
-/** The admin page: setup on a new install, then login, then settings. */
+/** The admin page: setup on a new install, then login, then settings. Editing a habit needs no login. */
 import * as api from '../api.js';
 import '../keyboard.js';
 import {h} from '../dom.js';
@@ -47,7 +47,16 @@ const app = {
     noticeTimer = setTimeout(() => notice.classList.remove('visible'), NOTICE_MS);
   },
 
-  /** Load something, or ask to log in if the session has ended. */
+  isLoggedIn: () => session.logged_in,
+
+  /** Ask for the password, then come back to this page. */
+  logIn() {
+    session = {...session, logged_in: false};
+    nav.replaceChildren();
+    main.replaceChildren(...loginPage().filter(Boolean));
+    scrollTo(0, 0);
+  },
+
   async signedIn(next) {
     session = next;
     api.setCsrf(session.csrf_token);
@@ -58,8 +67,9 @@ const app = {
 async function show() {
   const turn = shown += 1;
   let content;
+  const isEditor = /^#habits\/\d+$/.test(location.hash);
   if (session.needs_setup) content = setup(app, board);
-  else if (!session.logged_in) content = loginPage();
+  else if (!session.logged_in && !isEditor) content = loginPage();
   else {
     const [name, argument] = location.hash.slice(1).split('/');
     const page = Object.hasOwn(PAGES, name) ? name : 'habits';
@@ -70,7 +80,7 @@ async function show() {
       if (turn !== shown) return;
       nav.replaceChildren(
         h('a', {class: 'back', href: board}, t('back_to_board')),
-        ...Object.keys(PAGES).map(key => h('a', {
+        ...!session.logged_in ? [] : Object.keys(PAGES).map(key => h('a', {
           href: `#${key}`, 'aria-current': key === page && 'page',
         }, t(`page_${key}`))));
     } catch (error) {
@@ -79,11 +89,11 @@ async function show() {
           h('button', {class: 'secondary', onclick: show}, t('try_again')));
         return;
       }
-      session = {...session, logged_in: false};
-      content = loginPage();
+      app.logIn();
+      return;
     }
   }
-  if (!session.logged_in) nav.replaceChildren();
+  if (session.needs_setup || !session.logged_in && !isEditor) nav.replaceChildren();
   main.replaceChildren(...content.filter(Boolean));
   scrollTo(0, 0);
 }
