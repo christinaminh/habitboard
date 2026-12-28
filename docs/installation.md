@@ -19,6 +19,8 @@ install chooses the admin password.
 - Run it as your normal user, not with `sudo`. It only asks for your password if Python's `venv`
   module is missing, or if your system does not let you start services with the computer.
 - If port 8080 is taken, add a port: `... | sh -s -- --port 8090`.
+- To change a setting later, run the installer again with `--set`, such as `--set port=8090`. If the
+  server does not start with it, the old settings come back.
 - Installing downloads Python packages, each checked against a known hash. After that, Habitboard
   never uses the internet.
 

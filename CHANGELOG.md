@@ -18,7 +18,10 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
   archive habits.
 - One list of habits that anyone can drag into another order, with a tiny mark for the time of day.
 - [Embedded mode](docs/embedding.md): the board can run under a path behind a proxy, inside a home screen
-  that decides about night and themes.
+  that decides about night and themes. It follows version 1.0 of the [display contract](docs/display-contract.md).
+- `manage_displays: false`, for homes where something else looks after the displays, and a script that
+  removes the kiosk.
+- `install.sh --set`, to change settings with a way back.
 - The keyboard on wall screens has emojis, also for a habit's icon.
 - Leaving the editor with unsaved changes asks first, and its Save button is always in view.
 - A button below the list adds a habit. Archiving a habit and correcting a past day can be undone.
@@ -34,5 +37,6 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
   if an upgrade does not start.
 - Daily backups, with an optional command to copy them elsewhere, and a way to restore one.
 - `deploy.sh`, to install the last commit on your own devices.
+- Changes that another website asks for are refused.
 - Settings from a file or environment variables, and a `--demo` mode.
 - A kiosk setup script for Raspberry Pi OS, with a placeholder page that tests touch.

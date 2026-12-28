@@ -19,7 +19,8 @@ A wall screen that was logged in to the settings logs out when nobody touches it
 
 ## Night
 
-Inside a [home screen](embedding.md), that page decides instead.
+Inside a [home screen](embedding.md), that page decides instead. If something else looks after the
+displays, set `manage_displays: false` in the [server's settings](../config.example.yaml).
 
 | Setting | What happens |
 |---|---|
@@ -50,7 +51,11 @@ turns its backlight down or off at night. A small separate program, `habitboard-
 this. It takes up to 30 seconds to notice new settings, needs no root, and puts the brightness back
 in the morning. Add `--no-backlight` to leave the backlight alone.
 
+To remove both, run `helpers/pi/kiosk/uninstall-kiosk.sh`. It leaves the touch settings in
+`~/.config/labwc/rc.xml`, because other programs may use them. The file from before is next to it, as
+`rc.xml.before-habitboard`.
+
 ## When a screen loses its connection
 
 It says so, and since when. It keeps showing the last board, but taps are not saved until it is back.
-It reconnects by itself and then shows the newest board.
+It reconnects by itself, trying at least every 30 seconds, and then shows the newest board.
