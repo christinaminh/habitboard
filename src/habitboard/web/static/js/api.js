@@ -60,7 +60,7 @@ export const setAmount = (habitId, personId, day, amount) => request(
 export const setReason = (habitId, personId, why) => request(
   `/habits/${habitId}/reasons/${personId}`, put({why}));
 
-export const orderHabits = ids => request('/habits/order', put({ids}));
+export const orderHabits = (ids, move) => request('/habits/order', put({ids, move}));
 
 export const undo = id => requestWithRetry(`/completions/${encodeURIComponent(id)}`, {
   method: 'DELETE',

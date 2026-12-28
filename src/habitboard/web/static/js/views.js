@@ -1,6 +1,7 @@
 /** Builds the page from the board's state. Every tap goes back through `actions`. */
 import {check, h, ring, screenName, pencil, textOn, timeMark} from './dom.js';
 import {draggable} from './drag.js';
+import {countParts, nesting} from './subtasks.js';
 import {formatDay, formatTime, t} from './i18n.js';
 
 export const colors = color => ({'--person': color, '--on-person': textOn(color)});
@@ -43,10 +44,10 @@ export function overview(board, screen, actions) {
     draggable(h('div', {class: 'board', style: {'--people': board.people.length}},
       h('div', {class: 'board-row board-head'}, h('span', {class: 'board-name'}),
         h('div', {class: 'cells'}, ...board.people.map(p => personHead(p, actions)))),
-      ...rows.map(habit => boardRow(habit, board, actions)),
+      ...rows.map(habit => boardRow(habit, board, isPart(habit, rows), actions)),
       rows.length ? null
         : h('p', {class: 'muted'}, board.habits.length ? t('nothing_due') : t('no_habits'))),
-    {ignore: '.cells', onEnd: actions.reorder}),
+    {ignore: '.cells', onEnd: actions.reorder, ...nesting(board.habits)}),
     rows.length ? h('p', {class: 'muted hint'}, t('row_hint')) : null,
     board.habits.length ? null : h('a', {class: 'primary button', href: adminAddress('#habits/new')}, t('add_habit')),
     suggestion(board, actions),
@@ -108,7 +109,10 @@ function personHead(person, actions) {
   h('span', {class: 'tab-name'}, person.name));
 }
 
-function boardRow(habit, board, actions) {
+/** Whether a habit is shown under the one it belongs to, which may not be due today. */
+const isPart = (habit, shown) => shown.some(other => other.id === habit.parent_id);
+
+function boardRow(habit, board, isNested, actions) {
   const isShared = habit.people.length > 1;
   // Reasons for a shared habit are personal, so they stay on each person's page.
   const isOwn = habit.owner_id !== null;
@@ -119,7 +123,10 @@ function boardRow(habit, board, actions) {
   const kind = habit.people.map(item => encouragement(board, habit, item)).find(Boolean);
   // Only where there is a message already, to keep the board easy to scan.
   const missed = habit.people.some(item => item.was_missed && item.encouragement);
-  return h('div', {class: `board-row board-habit ${isFinished ? 'is-finished' : ''}`, 'data-item': habit.id},
+  return h('div', {
+    class: `board-row board-habit ${isFinished ? 'is-finished' : ''}`, 'data-item': habit.id,
+    'data-parent': isNested && habit.parent_id,
+  },
     h('button', {
       class: 'board-name', title: t('edit_habit'), 'data-key': `edit-${habit.id}`,
       onclick: () => actions.edit(habit),
@@ -132,21 +139,21 @@ function boardRow(habit, board, actions) {
         ...missed ? reasons(habit, isOwn && habit.people[0].why).slice(0, 1) : [])),
     h('div', {class: 'cells'}, ...board.people.map(person => {
       const progress = habit.people.find(item => item.person_id === person.id);
-      return progress ? cell(habit, progress, person, actions) : h('span');
+      return progress ? cell(habit, progress, person, countParts(board, habit, person.id), actions) : h('span');
     })));
 }
 
-function cell(habit, progress, person, actions) {
+function cell(habit, progress, person, parts, actions) {
   return h('button', {
     class: `cell ${markState(habit, progress)}`, style: colors(person.color),
     'data-key': `cell-${habit.id}-${person.id}`,
     'aria-label': t('cell', {
       habit: habit.name, person: person.name,
-      status: progressDetails(habit, progress) || t(`status_${progress.status}`),
+      status: progressDetails(habit, progress, parts) || t(`status_${progress.status}`),
     }),
     'aria-pressed': habit.goal.kind === 'count' ? undefined : String(progress.status === 'done'),
     onclick: () => actions.tap(habit, progress),
-  }, mark(habit, progress));
+  }, mark(habit, progress, parts));
 }
 
 /** Due today, or a weekly habit that can be done any day. */
@@ -159,11 +166,12 @@ function markState(habit, progress) {
 }
 
 /** A ring that fills up, with the numbers inside, or a check mark. */
-function mark(habit, progress) {
+function mark(habit, progress, parts) {
   const {goal, schedule} = habit;
   const done = progress.status === 'done' || isWeekMet(progress);
   const [amount, target] = goal.kind === 'count' ? [progress.amount, goal.target]
-    : schedule.kind === 'times_per_week' ? [progress.done_this_week, schedule.times] : [0, 1];
+    : parts.done ? [parts.done, parts.total]
+      : schedule.kind === 'times_per_week' ? [progress.done_this_week, schedule.times] : [0, 1];
   return h('span', {class: 'mark'}, ring(done ? 1 : amount / target),
     done ? check() : target > 1
       ? h('span', {class: 'fraction', 'aria-hidden': 'true'}, `${amount}/${target}`) : null);
@@ -178,10 +186,11 @@ function targetText({goal, schedule}) {
 }
 
 /** How far along one person is, or nothing for a habit that is simply done or not. */
-function progressDetails({goal, schedule}, progress) {
+function progressDetails({goal, schedule}, progress, parts) {
   return [
     goal.kind === 'count'
       && t('count', {amount: progress.amount, target: goal.target, unit: goal.unit}),
+    parts.total > 0 && progress.status !== 'done' && t('parts_done', parts),
     schedule.kind === 'times_per_week' && (progress.done_this_week >= schedule.times
       ? t('week_met') : t('week_count', {done: progress.done_this_week, times: schedule.times})),
   ].filter(Boolean).join(' · ');
@@ -241,11 +250,11 @@ export function personView(board, person, actions) {
   const section = (title, items) => items.length ? [
     h('h3', {}, title),
     draggable(h('div', {class: 'habits'}, ...items.flatMap(item => [
-      habitCard(item, board, actions),
+      habitCard(item, board, isPart(item.habit, items.map(other => other.habit)), actions),
       item.progress.ask_why && h('button', {
         class: 'plain', 'data-key': 'ask-why', onclick: () => actions.askReasons(person, [item]),
       }, t('reasons_ask')),
-    ]).filter(Boolean)), {ignore: '.minus, .plain', onEnd: actions.reorder}),
+    ]).filter(Boolean)), {ignore: '.minus, .plain', onEnd: actions.reorder, ...nesting(board.habits)}),
   ] : [];
   return [
     h('div', {class: 'person-page', style: colors(person.color)},
@@ -287,9 +296,10 @@ export function consistencyText({consistency: {done, due, unit}}) {
   return due ? t(`consistency_${unit}`, {done, due}) : t('no_history');
 }
 
-function habitCard({habit, progress}, board, actions) {
+function habitCard({habit, progress}, board, isNested, actions) {
   const isCount = habit.goal.kind === 'count';
-  const details = [habit.cue, progressDetails(habit, progress)].filter(Boolean).join(' · ');
+  const parts = countParts(board, habit, progress.person_id);
+  const details = [habit.cue, progressDetails(habit, progress, parts)].filter(Boolean).join(' · ');
   const kind = encouragement(board, habit, progress);
   const card = h('button', {
     class: 'habit-main', 'data-key': `habit-${habit.id}`,
@@ -302,13 +312,13 @@ function habitCard({habit, progress}, board, actions) {
     details && h('span', {class: 'muted'}, details),
     kind && h('span', {class: 'encouragement'}, kind),
     ...progress.was_missed ? reasons(habit, progress.why) : []),
-  mark(habit, progress));
+  mark(habit, progress, parts));
   const minus = isCount && progress.amount > 0 ? h('button', {
     class: 'minus', 'data-key': `minus-${habit.id}`,
     'aria-label': t('take_one_away', {habit: habit.name}),
     onclick: () => actions.takeAway(habit, progress),
   }, '−') : null;
-  return h('div', {class: `habit ${markState(habit, progress)}`, 'data-item': habit.id}, card, minus);
+  return h('div', {class: `habit ${markState(habit, progress)}`, 'data-item': habit.id, 'data-parent': isNested && habit.parent_id}, card, minus);
 }
 
 function streaks(person, items, actions) {

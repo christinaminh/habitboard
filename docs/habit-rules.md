@@ -52,10 +52,24 @@ Tap a habit's name on the main screen to change its name, icon, schedule, goal o
 it off the board. This needs the admin password, and saving leads back to the board. A new schedule or
 goal counts from today, so past days stay as they were.
 
+## Subtasks
+
+A habit can have subtasks, such as each vitamin in "Take vitamins". Drop a habit onto another one to make
+it a subtask, or choose **Part of** when you edit it. Drag it out again to make it a habit of its own.
+
+- Finishing the habit finishes its subtasks. Undoing that leaves those that were done before.
+- Finishing the last subtask that is due finishes the habit, and undoing any of them undoes it.
+- Subtasks keep their own schedule and streak. In the count for today they each count, and the habit they
+  belong to does not count again.
+- A subtask cannot have subtasks. The habit it belongs to is a checkbox, not a count, and is for the same
+  person or for everyone.
+- Taking a habit off the board leaves its subtasks as habits of their own.
+
 ## The order of the board
 
 Habits are listed in the order you put them in. Hold a habit on the board and drag it, or drag its
-handle in the settings. This needs no password, and every screen follows. The best order is the one in
+handle in the settings. A line shows where it will go, and whether it will be a subtask. This needs no
+password, and every screen follows. The best order is the one in
 which you do them.
 
 A habit can also have a time of day: morning, afternoon (from noon), evening (from 5pm) or night (from

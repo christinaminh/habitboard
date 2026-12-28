@@ -16,14 +16,14 @@ from habitboard.api.models import (
     CompletionOut,
     ErrorOut,
     HabitHistoryOut,
+    HabitOrderIn,
     HealthOut,
-    OrderIn,
     ScreenIn,
     ScreenOut,
     WhyIn,
 )
 from habitboard.auth import Auth
-from habitboard.service import BoardService, SetupRequiredError
+from habitboard.service import BoardService, Move, SetupRequiredError
 from habitboard.storage.store import NotAllowedError, NotFoundError
 
 ERRORS: dict[int | str, dict[str, Any]] = {
@@ -109,9 +109,13 @@ def api_router(service: BoardService, live: LiveBoard, auth: Auth) -> APIRouter:
         service.set_amount(habit_id, person_id, day, body.amount, is_admin=is_admin(auth, request))
 
     @router.put("/habits/order", tags=["habits"], status_code=204, responses=ERRORS)
-    def order_habits(body: OrderIn, response: Response) -> None:
-        """Put habits in this order. Any that are left out stay in place."""
-        service.order_habits(body.ids)
+    def order_habits(body: HabitOrderIn, response: Response) -> None:
+        """Put habits in this order. Any that are left out stay in place.
+
+        Subtasks always follow the habit they belong to.
+        """
+        move = Move(body.move.habit_id, body.move.parent_id) if body.move else None
+        service.order_habits(body.ids, move)
         response.headers[REVISION_HEADER] = str(service.revision)
 
     @router.put(

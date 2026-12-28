@@ -1,6 +1,7 @@
 """A made-up household for screenshots, development and trying Habitboard out."""
 
 import random
+from dataclasses import replace
 from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -95,4 +96,20 @@ def load_demo(
             for n in range(now_done.get((name, person), 0)):
                 key = f"demo-{habit.id}-{person}-now-{n}"
                 taps.append(Completion(key, habit.id, person, today, now))
+        if name == "Take vitamins":
+            vitamins = habit.id
+    for order, (name, icon) in enumerate((("Vitamin D", "☀️"), ("Fish oil", "🐟"))):
+        vitamin = store.add_habit(
+            name,
+            bo,
+            Rule(start, Daily(), Checkbox()),
+            icon=icon,
+            sort_order=len(habits) + order,
+            parent_id=vitamins,
+        )
+        taps += [
+            replace(tap, id=f"{tap.id}-{vitamin.id}", habit_id=vitamin.id)
+            for tap in taps
+            if tap.habit_id == vitamins
+        ]
     store.record_all(taps)

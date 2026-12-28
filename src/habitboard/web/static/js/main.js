@@ -4,9 +4,10 @@ import {h, screenName} from './dom.js';
 import * as history from './history.js';
 import {askReasons} from './reasons.js';
 import {formatTime, loadStrings, setLocale, t} from './i18n.js';
-import {isDragging} from './drag.js';
+import {isHeld, whenFree} from './drag.js';
 import {connect} from './live.js';
 import * as night from './night.js';
+import {arrange, partsOf} from './subtasks.js';
 import * as views from './views.js';
 
 const CATCH_UP_MS = 1500;
@@ -29,6 +30,7 @@ let online = true;
 let offlineTimer;
 let loggedIn = false;
 let choosing = false;
+let isStale = false; // Not drawn, because a finger was on a habit
 let saving = 0;
 let idleTimer;
 let queue = Promise.resolve();
@@ -48,7 +50,8 @@ function selected() {
 }
 
 function render() {
-  if (isDragging()) return; // Letting go draws the page again.
+  isStale = isHeld();
+  if (isStale) return; // Letting go draws the page again.
   const focused = document.activeElement?.dataset?.key;
   if (!board) {
     el('main').replaceChildren(...needsSetup ? views.welcome(address) : views.message(t('loading'), ''));
@@ -170,9 +173,15 @@ function add(habit, progress) {
   const {person_id} = progress;
   const names = {habit: habit.name, person: personName(person_id)};
   const finishes = progress.status !== 'done' && progress.amount + 1 >= habit.goal.target;
-  if (finishes) fresh = {keys: [`cell-${habit.id}-${person_id}`, `habit-${habit.id}`], at: performance.now()};
+  const also = finishes ? alsoDone(habit, progress) : [];
+  if (finishes) {
+    const keys = [habit, ...also.map(item => item.habit)]
+      .flatMap(({id: habitId}) => [`cell-${habitId}-${person_id}`, `habit-${habitId}`]);
+    fresh = {keys, at: performance.now()};
+  }
+  const finished = [progress, ...also.map(item => item.progress)];
   const isLast = finishes && progress.due_today && board.habits.every(other => other.people.every(
-    item => item === progress || item.person_id !== person_id || !item.due_today || item.status === 'done'));
+    item => finished.includes(item) || item.person_id !== person_id || !item.due_today || item.status === 'done'));
   let text = t('toast_done', names);
   if (habit.goal.kind === 'count') {
     text = t('toast_added', {...names, amount: progress.amount + 1, target: habit.goal.target});
@@ -182,11 +191,47 @@ function add(habit, progress) {
   return save(() => {
     progress.completions.push({id, habit_id: habit.id, person_id, day, amount: 1});
     setAmount(habit, progress, progress.amount + 1);
+    for (const item of also) {
+      const {habit: other, progress: theirs} = item;
+      const amount = other.goal.target - theirs.amount;
+      theirs.completions.push({id: `${id}-${other.id}`, habit_id: other.id, person_id, day, amount});
+      setAmount(other, theirs, other.goal.target);
+    }
   }, async () => {
     const result = await api.complete({id, habit_id: habit.id, person_id, day});
     saved[0] = result.body.id; // Another screen may have marked the same habit first.
     return result.revision;
   });
+}
+
+/** What else is done once a habit is: its subtasks, or the habit it was the last subtask of. */
+function alsoDone(habit, progress) {
+  const isOpen = item => item.progress.status === 'pending';
+  const parts = partsOf(board, habit, progress.person_id).filter(isOpen);
+  const parent = find(habit.parent_id, progress.person_id);
+  const isLastPart = parent && isOpen(parent) && !partsOf(board, parent.habit, progress.person_id)
+    .some(item => item.habit.id !== habit.id && isOpen(item));
+  return isLastPart ? [parent] : parts;
+}
+
+/** Undo what no longer holds once these taps are undone, as the server does. */
+function alsoUndo(habit, progress, ids) {
+  const parent = find(habit.parent_id, progress.person_id);
+  if (parent) {
+    if (progress.status !== 'done') clear(parent, parent.progress.completions);
+    return;
+  }
+  const parts = partsOf(board, habit, progress.person_id);
+  // Leave subtasks that were done before the whole habit was marked.
+  const linked = parts.map(item => [item, item.progress.completions
+    .filter(tap => ids.some(id => tap.id === `${id}-${item.habit.id}`))]);
+  const isLinked = linked.some(([, taps]) => taps.length);
+  for (const [item, taps] of linked) clear(item, isLinked ? taps : item.progress.completions);
+}
+
+function clear({habit, progress}, taps) {
+  progress.completions = progress.completions.filter(tap => !taps.includes(tap));
+  setAmount(habit, progress, progress.amount - taps.reduce((sum, tap) => sum + tap.amount, 0));
 }
 
 function remove(habitId, personId, ids) {
@@ -195,9 +240,8 @@ function remove(habitId, personId, ids) {
   const {habit, progress} = found;
   toast(t('toast_undone', {habit: habit.name, person: personName(personId)}));
   return save(() => {
-    const removed = progress.completions.filter(c => ids.includes(c.id));
-    progress.completions = progress.completions.filter(c => !ids.includes(c.id));
-    setAmount(habit, progress, progress.amount - removed.reduce((sum, c) => sum + c.amount, 0));
+    clear(found, progress.completions.filter(tap => ids.includes(tap.id)));
+    alsoUndo(habit, progress, ids);
   }, async () => {
     const results = await Promise.all(ids.map(id => api.undo(id)));
     return Math.max(...results.map(result => result.revision));
@@ -263,18 +307,26 @@ const actions = {
   },
 
   /** Show habits in a new order, leaving those that are not on this page in place. */
-  reorder(ids) {
-    if (!ids) {
+  reorder(change) {
+    if (!change) {
       render();
       return;
     }
     const before = board.habits.map(habit => habit.id);
-    const arrange = order => save(() => {
+    const {ids, move} = change;
+    const moved = move && board.habits.find(habit => habit.id === move.habit_id);
+    const back = move && {...move, parent_id: moved.parent_id};
+    const put = (order, next) => save(() => {
       const queue = order.map(id => board.habits.find(habit => habit.id === id)).filter(Boolean);
-      board.habits = board.habits.map(habit => order.includes(habit.id) ? queue.shift() : habit);
-    }, async () => (await api.orderHabits(order)).revision);
-    toast(t('suggest_moved'), () => arrange(before));
-    arrange(ids);
+      const habits = board.habits.map(habit => order.includes(habit.id) ? queue.shift() : habit);
+      const nested = habits.find(habit => habit.id === next?.habit_id);
+      if (nested) nested.parent_id = next.parent_id;
+      board.habits = arrange(habits);
+    }, async () => (await api.orderHabits(order, next)).revision);
+    const parent = move && board.habits.find(habit => habit.id === move.parent_id);
+    toast(parent ? t('moved_into', {habit: moved.name, parent: parent.name}) : t('suggest_moved'),
+      () => put(before, back));
+    put(ids, move);
   },
 
   askReasons(person, own) {
@@ -334,6 +386,7 @@ const remembered = localStorage.getItem(SCREEN_KEY);
 if (!slug && location.pathname === '/' && remembered && remembered !== NO_SCREEN) {
   location.replace(`/screen/${remembered}${location.hash}`);
 }
+whenFree(() => { if (isStale) render(); });
 await loadStrings();
 // Someone logged in may also change days older than a week.
 api.session().then(session => {

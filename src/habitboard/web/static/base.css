@@ -46,7 +46,19 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .time-mark:is(.evening, .night) { color: light-dark(#5b5fa8, #a9aef2); }
 .is-done .time-mark { color: inherit; }
-.dragging { position: relative; z-index: 5; box-shadow: 0 .4rem 1.4rem #0005; opacity: .95; }
+.dragging { position: relative; z-index: 5; box-shadow: 0 .4rem 1.4rem #0005; opacity: .92; }
+
+/* Where a dragged item will go, and what it will be part of */
+.drop-marker {
+  position: fixed; z-index: 7; height: .35rem; margin-top: -.175rem; border-radius: 1rem;
+  background: var(--person); pointer-events: none;
+}
+.drop-marker span {
+  position: absolute; left: 0; bottom: .1rem; padding: .25rem .7rem; border-radius: 1rem 1rem 1rem 0;
+  background: inherit; color: var(--on-person); font-size: .9rem; font-weight: 700; white-space: nowrap;
+}
+/* Above the dragged item, so it stays readable */
+.drop-parent { position: relative; z-index: 6; outline: .2rem solid var(--person); outline-offset: -.1rem; }
 
 /* The keyboard on wall screens */
 #keyboard {

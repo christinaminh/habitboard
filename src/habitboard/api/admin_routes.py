@@ -261,6 +261,7 @@ def admin_router(admin: AdminService, auth: Auth, backups: Backups | None) -> AP
                 body.cue,
                 body.small_step,
                 body.topic,
+                body.parent_id,
             )
         )
 
@@ -286,6 +287,7 @@ def admin_router(admin: AdminService, auth: Auth, backups: Backups | None) -> AP
                 body.cue,
                 body.small_step,
                 body.topic,
+                body.parent_id,
             )
         )
 

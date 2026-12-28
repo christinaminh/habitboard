@@ -163,6 +163,9 @@ class HabitEdit(In):
     topic: Topic | None = Field(
         default=None, description="Which study to show after a miss. Null finds it from the name"
     )
+    parent_id: int | None = Field(
+        default=None, description="The habit this is a subtask of. It must be a checkbox itself"
+    )
     schedule: ScheduleModel
     goal: GoalModel
 
@@ -205,6 +208,7 @@ class AdminHabitOut(BaseModel):
     cue: str
     small_step: str
     topic: Topic | None
+    parent_id: int | None
     schedule: ScheduleModel
     goal: GoalModel
     started_on: date
@@ -222,6 +226,7 @@ class AdminHabitOut(BaseModel):
             cue=item.cue,
             small_step=item.small_step,
             topic=item.topic,
+            parent_id=item.parent_id,
             schedule=schedule_out(latest.schedule),
             goal=goal_out(latest.goal),
             started_on=item.started_on,

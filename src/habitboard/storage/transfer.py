@@ -127,6 +127,7 @@ class HabitItem(Item):
     cue: str = Field(max_length=40)
     small_step: str = Field(max_length=40)
     topic: Topic | None
+    parent_id: Id | None = None
     archived_on: date | None
     rules: list[RuleItem] = Field(min_length=1)
 
@@ -138,7 +139,7 @@ class ReasonItem(Item):
 
 
 class CompletionItem(Item):
-    id: str = Field(min_length=1, max_length=64)
+    id: str = Field(min_length=1, max_length=100)
     habit_id: Id
     person_id: Id
     day: date
@@ -189,6 +190,13 @@ class Export(Item):
         used_habits += [item.habit_id for item in self.reasons]
         if unknown := set(used_habits) - habits:
             raise ValueError(f"unknown habits: {sorted(unknown)}")
+        by_id = {habit.id: habit for habit in self.habits}
+        for habit in self.habits:
+            if habit.parent_id is None:
+                continue
+            parent = by_id.get(habit.parent_id)
+            if parent is None or parent.parent_id or parent.owner_id not in (None, habit.owner_id):
+                raise ValueError(f"habit {habit.id} cannot be a subtask of {habit.parent_id}")
         return self
 
 
@@ -209,8 +217,8 @@ def export_household(database: Database, app_version: str, now: datetime) -> Exp
             "ORDER BY sort_order, id"
         )
         habits = rows(
-            "SELECT id, name, icon, owner_id, time_of_day, cue, small_step, topic, archived_on "
-            " FROM habits ORDER BY sort_order, id"
+            "SELECT id, name, icon, owner_id, time_of_day, cue, small_step, topic, parent_id, "
+            "archived_on FROM habits ORDER BY sort_order, id"
         )
         return Export.model_validate(
             {
@@ -306,6 +314,10 @@ def _insert(db: sqlite3.Connection, data: Export) -> None:
             for order, h in enumerate(data.habits)
         ],
     )  # fmt: skip
+    # Afterwards, because a subtask can come before its parent in the file.
+    db.executemany(
+        "UPDATE habits SET parent_id = ? WHERE id = ?", [(h.parent_id, h.id) for h in data.habits]
+    )
     db.executemany(
         "INSERT INTO habit_reasons (habit_id, person_id, why) VALUES (?, ?, ?)",
         [(item.habit_id, item.person_id, item.why) for item in data.reasons],

@@ -29,9 +29,10 @@ def browser() -> Iterator[Browser]:
 
 @pytest.fixture
 def service(store: Store) -> BoardService:
-    store.save_household(Household("Demo", ZoneInfo("UTC")))
+    household = Household("Demo", ZoneInfo("UTC"))
+    store.save_household(household)
     ada, bo = store.add_person("Ada", "#0f766e"), store.add_person("Bo", "#b4451f")
-    start = datetime.now(UTC).date() - timedelta(days=3)
+    start = household.clock.day_of(datetime.now(UTC)) - timedelta(days=3)
     store.add_habit("Stretch", ada.id, Rule(start, Daily(), Checkbox()))
     store.add_habit("Water", ada.id, Rule(start, Daily(), Count(3, "glasses")), sort_order=1)
     store.add_habit("Read", None, Rule(start, Daily(), Checkbox()), sort_order=2)
@@ -79,14 +80,20 @@ def drag(
     target: Locator,
     hold: float = 0,
     meanwhile: Callable[[], object] = lambda: None,
+    share: float | None = None,
 ) -> None:
-    """Drag with a real touch, so the browser may decide to scroll instead."""
+    """Drag with a real touch, so the browser may decide to scroll instead.
+
+    It ends just past the target, or at a share of its height: 0.5 is right on it.
+    """
     boxes = item.bounding_box(), target.bounding_box()
     assert boxes[0] and boxes[1]
     x = boxes[0]["x"] + min(40, boxes[0]["width"] / 2)
     start, end = (box["y"] + box["height"] / 2 for box in boxes if box)
-    if start != end:
-        end += 12 if end > start else -12
+    if share is not None:
+        end = boxes[1]["y"] + boxes[1]["height"] * share
+    elif start != end:
+        end = boxes[1]["y"] + boxes[1]["height"] * (0.95 if end > start else 0.05)
     client = page.context.new_cdp_session(page)
 
     def touch(kind: str, *points: dict[str, float]) -> None:
@@ -98,7 +105,9 @@ def drag(
         for step in range(1, 11):
             touch("touchMove", {"x": x, "y": start + (end - start) * step / 10})
             page.wait_for_timeout(20)
-            if step == 5:
+            if step == 5 and share is None:
                 meanwhile()
         page.wait_for_timeout(100)
+        if share is not None:
+            meanwhile()
     touch("touchEnd")

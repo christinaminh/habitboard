@@ -6,7 +6,7 @@ from dataclasses import replace
 from importlib.metadata import version
 
 from habitboard.auth import hash_password
-from habitboard.core.habits import Goal, Habit, Rule, Schedule, TimeOfDay, TimesPerWeek
+from habitboard.core.habits import Count, Goal, Habit, Rule, Schedule, TimeOfDay, TimesPerWeek
 from habitboard.core.household import Avatar, Household, Person
 from habitboard.core.reasons import Topic
 from habitboard.core.screens import Night
@@ -132,8 +132,10 @@ class AdminService:
         cue: str = "",
         small_step: str = "",
         topic: Topic | None = None,
+        parent_id: int | None = None,
     ) -> Habit:
         rule = Rule(self._board.today(), self._in_household_weeks(schedule), goal)
+        self._board.check_parent(Habit(0, name, owner_id, (rule,)), parent_id)
         habit = self._store.add_habit(
             name,
             owner_id,
@@ -144,7 +146,9 @@ class AdminService:
             cue=cue,
             small_step=small_step,
             topic=topic,
+            parent_id=parent_id,
         )
+        self._board.match_parents()
         self._board.changed()
         return habit
 
@@ -159,9 +163,14 @@ class AdminService:
         cue: str = "",
         small_step: str = "",
         topic: Topic | None = None,
+        parent_id: int | None = None,
     ) -> Habit:
         """Change a habit. A new schedule or goal applies from today."""
         habit = self._store.habit(habit_id)
+        if parent_id != habit.parent_id:
+            self._board.check_parent(habit, parent_id)
+        if isinstance(goal, Count) and any(h.parent_id == habit_id for h in self._store.habits()):
+            raise NotAllowedError("a habit with subtasks cannot count")
         latest = habit.rules[-1]
         old = latest.schedule
         if isinstance(schedule, TimesPerWeek) and isinstance(old, TimesPerWeek):
@@ -170,30 +179,45 @@ class AdminService:
             schedule = self._in_household_weeks(schedule)
         if (schedule, goal) != (latest.schedule, latest.goal):
             habit = self._store.change_rule(habit_id, self._board.today(), schedule, goal)
+        place = habit.sort_order if parent_id == habit.parent_id else self._last_place()
         habit = replace(
             habit,
             name=name,
+            sort_order=place,
             icon=icon,
             time_of_day=time_of_day,
             cue=cue,
             small_step=small_step,
             topic=topic,
+            parent_id=parent_id,
         )
         self._store.update_habit(habit)
+        self._board.match_parents()
         self._board.changed()
         return habit
 
     def archive_habit(self, habit_id: int) -> Habit:
-        """Take a habit off the board, keeping its history."""
+        """Take a habit off the board, keeping its history. Its subtasks stay on the board."""
         habit = self._store.habit(habit_id)
         if habit.archived_on is None:
             habit = replace(habit, archived_on=self._board.today())
             self._store.update_habit(habit)
+            for part in self._store.habits():
+                if part.parent_id == habit_id:
+                    self._store.update_habit(replace(part, parent_id=None))
+            self._board.match_parents()
             self._board.changed()
         return habit
 
     def restore_habit(self, habit_id: int) -> Habit:
         habit = self._store.restore_habit(habit_id, self._board.today())
+        if habit.parent_id is not None:
+            try:
+                self._board.check_parent(habit, habit.parent_id)
+            except NotAllowedError:
+                habit = replace(habit, parent_id=None)
+                self._store.update_habit(habit)
+            self._board.match_parents()
         self._board.changed()
         return habit
 

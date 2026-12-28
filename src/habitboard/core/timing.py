@@ -50,10 +50,11 @@ def suggest(
     """Compare the order of habits with when they were marked done.
 
     `habits` are the active ones in board order. Counts are left out, because they are spread over
-    the day.
+    the day, and subtasks because they stay with their parent.
     """
-    simple = [habit for habit in habits if isinstance(habit.rules[-1].goal, Checkbox)]
-    times = _times(completions, clock, today)
+    parts = {habit.id for habit in habits if habit.parent_id is not None}
+    simple = [h for h in habits if isinstance(h.rules[-1].goal, Checkbox) and h.id not in parts]
+    times = _times((item for item in completions if item.habit_id not in parts), clock, today)
     moves = [move for habit in simple if (move := _better_time(habit, times, clock))]
     moving = {move.habit_id for move in moves}
     settled = [habit for habit in simple if habit.id not in moving]

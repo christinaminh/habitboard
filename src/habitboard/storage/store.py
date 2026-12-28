@@ -23,6 +23,7 @@ from habitboard.core.habits import (
 from habitboard.core.household import Avatar, AvatarKind, Household, Person
 from habitboard.core.reasons import Topic
 from habitboard.core.screens import Night, NightMode, Screen, make_slug
+from habitboard.core.subtasks import arrange
 from habitboard.storage.codec import (
     goal_from_json,
     goal_to_json,
@@ -290,7 +291,7 @@ class Store:
     # Habits
 
     def habits(self, *, include_archived: bool = False) -> list[Habit]:
-        """Return habits in the order they are done during a day."""
+        """Return habits in the order the household chose, with subtasks after their parent."""
         with self._db.read() as db:
             rows = db.execute(
                 "SELECT * FROM habits WHERE ? OR archived_on IS NULL",
@@ -300,7 +301,7 @@ class Store:
             for row in db.execute("SELECT * FROM habit_rules ORDER BY habit_id, effective_from"):
                 rules.setdefault(row["habit_id"], []).append(_rule(row))
         habits = [_habit(row, rules[row["id"]]) for row in rows]
-        return sorted(habits, key=lambda habit: habit.place)
+        return arrange(habits)
 
     def habit(self, habit_id: int) -> Habit:
         with self._db.read() as db:
@@ -318,14 +319,15 @@ class Store:
         cue: str = "",
         small_step: str = "",
         topic: Topic | None = None,
+        parent_id: int | None = None,
     ) -> Habit:
         with self._db.write() as db:
             if owner_id is not None:
                 _load_person(db, owner_id)
             cursor = db.execute(
                 "INSERT INTO habits (owner_id, name, icon, sort_order, time_of_day, cue, "
-                "small_step, topic) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (owner_id, name, icon, sort_order, time_of_day, cue, small_step, topic),
+                "small_step, topic, parent_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (owner_id, name, icon, sort_order, time_of_day, cue, small_step, topic, parent_id),
             )
             habit_id = _new_id(cursor)
             _save_rule(db, habit_id, rule)
@@ -340,6 +342,7 @@ class Store:
             cue=cue,
             small_step=small_step,
             topic=topic,
+            parent_id=parent_id,
         )
 
     def update_habit(self, habit: Habit) -> None:
@@ -351,7 +354,7 @@ class Store:
         with self._db.write() as db:
             cursor = db.execute(
                 "UPDATE habits SET name = ?, icon = ?, sort_order = ?, archived_on = ?, "
-                "time_of_day = ?, cue = ?, small_step = ?, topic = ? WHERE id = ?",
+                "time_of_day = ?, cue = ?, small_step = ?, topic = ?, parent_id = ? WHERE id = ?",
                 (
                     habit.name,
                     habit.icon,
@@ -361,6 +364,7 @@ class Store:
                     habit.cue,
                     habit.small_step,
                     habit.topic,
+                    habit.parent_id,
                     habit.id,
                 ),
             )
@@ -478,6 +482,11 @@ class Store:
                 new_id = uuid.uuid4().hex
                 _record(db, Completion(new_id, habit_id, person_id, day, at, amount - total))
 
+    def has_completion(self, completion_id: str) -> bool:
+        with self._db.read() as db:
+            row = db.execute("SELECT 1 FROM completions WHERE id = ?", (completion_id,)).fetchone()
+        return row is not None
+
     def completion(self, completion_id: str) -> Completion:
         with self._db.read() as db:
             row = db.execute("SELECT * FROM completions WHERE id = ?", (completion_id,)).fetchone()
@@ -487,15 +496,12 @@ class Store:
 
     def cancel(self, completion_id: str, at: datetime) -> Completion:
         """Undo a completion. Undoing it again changes nothing."""
+        return self.cancel_all([completion_id], at)[0]
+
+    def cancel_all(self, completion_ids: Iterable[str], at: datetime) -> list[Completion]:
+        """Undo completions together."""
         with self._db.write() as db:
-            db.execute(
-                "UPDATE completions SET cancelled_at = ? WHERE id = ? AND cancelled_at IS NULL",
-                (moment_to_text(at), completion_id),
-            )
-            row = db.execute("SELECT * FROM completions WHERE id = ?", (completion_id,)).fetchone()
-            if row is None:
-                raise NotFoundError(f"completion {completion_id}")
-            return _completion(row)
+            return [_cancel(db, completion_id, at) for completion_id in completion_ids]
 
     def daily_totals(self) -> dict[tuple[int, int], Counter[date]]:
         """Return the total for each day, by habit and person."""
@@ -521,6 +527,17 @@ class Store:
                 (first.isoformat(), last.isoformat(), habit_id, habit_id),
             ).fetchall()
         return [_completion(row) for row in rows]
+
+
+def _cancel(db: sqlite3.Connection, completion_id: str, at: datetime) -> Completion:
+    db.execute(
+        "UPDATE completions SET cancelled_at = ? WHERE id = ? AND cancelled_at IS NULL",
+        (moment_to_text(at), completion_id),
+    )
+    row = db.execute("SELECT * FROM completions WHERE id = ?", (completion_id,)).fetchone()
+    if row is None:
+        raise NotFoundError(f"completion {completion_id}")
+    return _completion(row)
 
 
 def _record(db: sqlite3.Connection, completion: Completion) -> Completion:
@@ -691,6 +708,7 @@ def _habit(row: sqlite3.Row, rules: list[Rule]) -> Habit:
         row["cue"],
         row["small_step"],
         Topic(row["topic"]) if row["topic"] else None,
+        row["parent_id"],
     )
 
 

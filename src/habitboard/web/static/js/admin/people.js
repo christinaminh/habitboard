@@ -26,8 +26,8 @@ function list(app, people) {
     h('h2', {}, t('on_the_board')),
     sortable(active, {
       open: person => app.go(`people/${person.id}`), content, name: person => person.name,
-      onMove: async moved => {
-        await api.orderPeople(moved.map(person => person.id)).catch(() => app.notify(t('error_save')));
+      onMove: async ({ids}) => {
+        await api.orderPeople(ids).catch(() => app.notify(t('error_save')));
         app.go('people');
       },
     }),

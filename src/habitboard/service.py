@@ -23,6 +23,7 @@ from habitboard.core.streaks import (
     is_due_today,
     person_streak,
 )
+from habitboard.core.subtasks import can_be_part_of
 from habitboard.core.timing import WINDOW, Suggestion, place_for, suggest
 from habitboard.storage.store import NotAllowedError, NotFoundError, Store
 
@@ -31,8 +32,19 @@ DISMISSED_FOR = timedelta(days=90)
 """How long to wait before making a dismissed suggestion again."""
 
 
+OPEN = (DayStatus.PENDING, DayStatus.MISSED)
+
+
 class SetupRequiredError(Exception):
     """The household has not been set up yet."""
+
+
+@dataclass(frozen=True)
+class Move:
+    """Make a habit a subtask, or a habit of its own if there is no parent."""
+
+    habit_id: int
+    parent_id: int | None
 
 
 @dataclass(frozen=True)
@@ -115,6 +127,8 @@ class BoardService:
         self._revision = time.time_ns() // 1000
         self._board: Board | None = None
         self._lock = Lock()
+        self._linking = Lock()
+        """Held while a tap also changes subtasks, or the habit they belong to."""
         self._listeners: list[Callable[[], None]] = []
 
     def on_change(self, listener: Callable[[], None]) -> None:
@@ -160,6 +174,7 @@ class BoardService:
             history = []
             mine = []
             habit_ids = []
+            has_parts: set[int | None] = set()
             for habit in habits:
                 own = habit.for_person(person)
                 if own is None:
@@ -172,10 +187,16 @@ class BoardService:
                     item = _progress(own, person, own_totals, taps.get(key, []), today, why)
                     mine.append(item)
                     habit_ids.append(habit.id)
+                    if item.due_today:
+                        has_parts.add(habit.parent_id)
             mine = _with_one_question(_with_one_encouragement(mine))
             for habit_id, item in zip(habit_ids, mine, strict=True):
                 progress[habit_id].append(item)
-            summaries.append(_person_today(person, mine, person_streak(history, today)))
+            # Subtasks count one by one, so the habit they belong to does not count again.
+            counted = [
+                item for id_, item in zip(habit_ids, mine, strict=True) if id_ not in has_parts
+            ]
+            summaries.append(_person_today(person, counted, person_streak(history, today)))
 
         shown = []
         for habit in habits:
@@ -201,14 +222,67 @@ class BoardService:
         found = suggest(habits, completions, household.clock, today)
         return [item for item in found if item.key not in dismissed]
 
-    def order_habits(self, ids: Sequence[int]) -> None:
-        """Put habits in this order. Any others, such as those not due today, stay in place."""
+    def order_habits(self, ids: Sequence[int], move: Move | None = None) -> None:
+        """Put habits in this order. Any others, such as those not due today, stay in place.
+
+        One habit can also become a subtask of another, or stop being one.
+        """
         current = [habit.id for habit in self.store.habits()]
         if len(set(ids)) != len(ids) or not set(ids) <= set(current):
             raise NotFoundError("one of the habits")
+        if move:
+            habit = self.store.habit(move.habit_id)
+            self.check_parent(habit, move.parent_id)
+            self.store.update_habit(replace(habit, parent_id=move.parent_id))
         queue = iter(ids)
         self.store.order_habits([next(queue) if item in ids else item for item in current])
+        self.match_parents()
         self.changed()
+
+    def check_parent(self, habit: Habit, parent_id: int | None) -> None:
+        """Refuse a parent that a habit cannot be a subtask of."""
+        if parent_id is None:
+            return
+        if not can_be_part_of(habit, self.store.habit(parent_id), self.store.habits()):
+            raise NotAllowedError("the habit cannot be a subtask of that one")
+
+    def match_parents(self) -> None:
+        """Make habits done today only if their subtasks are, after a change to which those are."""
+        today = self.today()
+        with self._linking:
+            habits = self.store.habits()
+            for person in self.store.people():
+                for habit in habits:
+                    if self._parts(habit, person):
+                        self._match_parent(habit, person, today)
+
+    def _match_parent(self, parent: Habit, person: Person, day: date) -> None:
+        """Mark a habit done if none of its subtasks are left for a day, and undo it otherwise."""
+        own = parent.for_person(person)
+        if own is None:
+            return
+        status = self._statuses(person, day)
+        statuses = [status(part) for part in self._parts(parent, person)]
+        if any(status in OPEN for status in statuses):
+            self.store.set_amount(parent.id, person.id, day, 0, self._now())
+        elif DayStatus.DONE in statuses and status(own) in OPEN:
+            self.store.set_amount(parent.id, person.id, day, 1, self._now())
+
+    def _parts(self, habit: Habit, person: Person) -> list[Habit]:
+        """Return the subtasks a person does."""
+        return [
+            own
+            for part in self.store.habits()
+            if part.parent_id == habit.id and (own := part.for_person(person))
+        ]
+
+    def _statuses(self, person: Person, day: date) -> Callable[[Habit], DayStatus]:
+        """Look up how a person's habits stand on a day, as they are saved now."""
+        totals = self.store.daily_totals()
+        today = self.today()
+        return lambda habit: day_status(
+            habit, day, totals.get((habit.id, person.id), Counter()), today
+        )
 
     def accept_suggestion(self, key: str) -> None:
         """Move a habit as suggested."""
@@ -245,21 +319,85 @@ class BoardService:
         *,
         is_admin: bool = False,
     ) -> Completion:
-        """Mark a habit done, today unless another day is given. Older days need an admin."""
+        """Mark a habit done, today unless another day is given. Older days need an admin.
+
+        This also marks its subtasks, or the habit it was the last subtask of.
+        """
         now = self._now()
         today = self.household().clock.day_of(now)
         day = day or today
         self._check_editable(day, today, is_admin)
-        saved = self.store.record(Completion(completion_id, habit_id, person_id, day, now, amount))
+        tap = Completion(completion_id, habit_id, person_id, day, now, amount)
+        with self._linking:
+            saved = self.store.record_all([tap, *self._also_done(tap)])[0]
         self.changed()
         return saved
 
     def undo(self, completion_id: str, *, is_admin: bool = False) -> Completion:
         completion = self.store.completion(completion_id)
         self._check_editable(completion.habit_day, self.today(), is_admin)
-        cancelled = self.store.cancel(completion_id, self._now())
+        with self._linking:
+            ids = [completion_id, *self._also_undone(completion)]
+            cancelled = self.store.cancel_all(ids, self._now())[0]
         self.changed()
         return cancelled
+
+    def _also_done(self, tap: Completion) -> list[Completion]:
+        """Return the completions that follow from a new one."""
+        habit = self.store.habit(tap.habit_id)
+        person = self.store.person(tap.person_id)
+        day = tap.habit_day
+        own = habit.for_person(person)
+        rule = own.rule_on(day) if own else None
+        if rule is None or self.store.has_completion(tap.id):
+            return []
+        totals = self.store.daily_totals()
+        before = totals.get((habit.id, person.id), Counter())[day]
+        if not before < rule.goal.target <= before + tap.amount:
+            return []
+        status = self._statuses(person, day)
+        linked = [part for part in self._parts(habit, person) if status(part) in OPEN]
+        if habit.parent_id is not None:
+            parent = self.store.habit(habit.parent_id).for_person(person)
+            others = [p for p in self._parts(parent, person) if p.id != habit.id] if parent else []
+            if (
+                parent
+                and status(parent) in OPEN
+                and not any(status(other) in OPEN for other in others)
+            ):
+                linked.append(parent)
+        return [
+            replace(
+                tap,
+                id=f"{tap.id}-{item.id}",
+                habit_id=item.id,
+                amount=found.goal.target - totals.get((item.id, person.id), Counter())[day],
+            )
+            for item in linked
+            if (found := item.rule_on(day))
+        ]
+
+    def _also_undone(self, tap: Completion) -> list[str]:
+        """Return the completions that no longer hold without this one."""
+        if not tap.is_active:
+            return []
+        habit = self.store.habit(tap.habit_id)
+        day = tap.habit_day
+        taps = [
+            item
+            for item in self.store.completions(first=day, last=day)
+            if item.person_id == tap.person_id
+        ]
+        if habit.parent_id is not None:
+            rule = habit.rule_on(day)
+            left = sum(t.amount for t in taps if t.habit_id == habit.id and t.id != tap.id)
+            is_done = rule is not None and left >= rule.goal.target
+            return [] if is_done else [t.id for t in taps if t.habit_id == habit.parent_id]
+        parts = {part.id for part in self._parts(habit, self.store.person(tap.person_id))}
+        own = [item for item in taps if item.habit_id in parts]
+        # Leave subtasks that were done before the whole habit was marked.
+        linked = [item.id for item in own if item.id == f"{tap.id}-{item.habit_id}"]
+        return linked or [item.id for item in own]
 
     def history(
         self, person_id: int, start: date, end: date, *, is_admin: bool = False
@@ -302,8 +440,23 @@ class BoardService:
     ) -> None:
         """Correct how much was done on a day. Older days need an admin."""
         self._check_editable(day, self.today(), is_admin)
-        self.store.set_amount(habit_id, person_id, day, amount, self._now())
+        with self._linking:
+            self.store.set_amount(habit_id, person_id, day, amount, self._now())
+            self._match_day(self.store.habit(habit_id), self.store.person(person_id), day)
         self.changed()
+
+    def _match_day(self, habit: Habit, person: Person, day: date) -> None:
+        """After a correction, make subtasks match the habit, or the habit its subtasks."""
+        if habit.parent_id is not None:
+            self._match_parent(self.store.habit(habit.parent_id), person, day)
+            return
+        status = self._statuses(person, day)
+        is_done = status(habit) is DayStatus.DONE
+        for part in self._parts(habit, person):
+            rule = part.rule_on(day)
+            if rule and (not is_done or status(part) in OPEN):
+                amount = rule.goal.target if is_done else 0
+                self.store.set_amount(part.id, person.id, day, amount, self._now())
 
     def set_reason(self, habit_id: int, person_id: int, why: str) -> None:
         """Save why a habit matters to someone, or remove it if `why` is empty."""

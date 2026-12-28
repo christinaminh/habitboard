@@ -80,23 +80,49 @@ export function problemText(problem) {
 
 let movedByKey = null;
 
-/** A list whose items can be opened, and dragged by a handle or moved with the arrow keys. */
-export function sortable(items, {open, content, name, onMove}) {
-  const move = (index, step) => {
-    if (!items[index + step]) return;
-    const moved = [...items];
-    [moved[index], moved[index + step]] = [moved[index + step], moved[index]];
-    movedByKey = items[index].id;
-    onMove(moved);
+/**
+ * A list whose items can be opened, and dragged by a handle or moved with the arrow keys. Items with a
+ * parent_id belong to another one. `onMove` gets the new order, and what moved into or out of another.
+ */
+export function sortable(items, {open, content, name, onMove, canNest = () => false, label}) {
+  const ids = items.map(item => item.id);
+  const parentOf = item => item.parent_id ?? null;
+  const groupOf = item => ids.filter((id, n) => id === item.id || parentOf(items[n]) === item.id);
+
+  /** Up and down stay among the same subtasks. Right makes a subtask of the habit above, and left undoes it. */
+  const change = (item, key) => {
+    const parent = parentOf(item);
+    const siblings = items.filter(other => parentOf(other) === parent);
+    const place = siblings.indexOf(item);
+    const above = siblings[place - 1];
+    const below = siblings[place + 1];
+    const swap = (first, second) => {
+      const [upper, lower] = [groupOf(first), groupOf(second)];
+      const start = ids.indexOf(first.id);
+      return [...ids.slice(0, start), ...lower, ...upper, ...ids.slice(start + upper.length + lower.length)];
+    };
+    if (key === 'ArrowUp' && above) return {ids: swap(above, item), move: null};
+    if (key === 'ArrowDown' && below) return {ids: swap(item, below), move: null};
+    if (key === 'ArrowRight' && parent === null && above && canNest(item.id, above.id)) {
+      return {ids, move: {habit_id: item.id, parent_id: above.id}};
+    }
+    if (key === 'ArrowLeft' && parent !== null) {
+      const rest = ids.filter(id => id !== item.id);
+      const end = rest.findLastIndex(id => id === parent || parentOf(items[ids.indexOf(id)]) === parent);
+      return {ids: rest.toSpliced(end + 1, 0, item.id), move: {habit_id: item.id, parent_id: null}};
+    }
+    return null;
   };
-  const handle = (item, index) => {
+
+  const handle = item => {
     const button = h('button', {
       class: 'move', 'aria-label': t('move', {name: name(item)}),
       onkeydown: event => {
-        const step = {ArrowUp: -1, ArrowDown: 1}[event.key];
-        if (!step) return;
+        const found = change(item, event.key);
+        if (!found) return;
         event.preventDefault();
-        move(index, step);
+        movedByKey = item.id;
+        onMove(found);
       },
     }, '≡');
     if (movedByKey === item.id) {
@@ -105,11 +131,13 @@ export function sortable(items, {open, content, name, onMove}) {
     }
     return button;
   };
-  return draggable(h('ul', {class: 'list'}, ...items.map((item, index) => h('li', {class: 'item', 'data-item': item.id},
-    h('button', {class: 'item-main', onclick: () => open(item)}, ...content(item)),
-    items.length > 1 ? handle(item, index) : null))), {
-    handle: '.move',
-    onEnd: ids => { if (ids) onMove(ids.map(id => items.find(item => item.id === id))); },
+  return draggable(h('ul', {class: 'list'}, ...items.map(item => h('li', {
+    class: 'item', 'data-item': item.id, 'data-parent': ids.includes(item.parent_id) && item.parent_id,
+  },
+  h('button', {class: 'item-main', onclick: () => open(item)}, ...content(item)),
+  items.length > 1 ? handle(item) : null))), {
+    handle: '.move', canNest, label,
+    onEnd: found => { if (found) onMove(found); },
   });
 }
 

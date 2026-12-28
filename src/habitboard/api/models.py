@@ -227,6 +227,7 @@ class HabitOut(BaseModel):
     owner_id: int | None = Field(
         description="Null for a shared habit, which everyone does themselves"
     )
+    parent_id: int | None = Field(description="The habit this is a subtask of")
     time_of_day: TimeOfDay
     cue: str = Field(description="What it follows, such as After breakfast")
     small_step: str = Field(description="The smallest version that still counts, such as One page")
@@ -244,6 +245,7 @@ class HabitOut(BaseModel):
             name=item.habit.name,
             icon=item.habit.icon,
             owner_id=item.habit.owner_id,
+            parent_id=item.habit.parent_id,
             time_of_day=item.habit.time_of_day,
             cue=item.habit.cue,
             small_step=item.habit.small_step,
@@ -302,6 +304,17 @@ class ScreenIn(BaseModel):
 
 class OrderIn(BaseModel):
     ids: list[int] = Field(max_length=1000, description="In the order to show them")
+
+
+class MoveModel(BaseModel):
+    habit_id: int
+    parent_id: int | None = Field(description="Null makes it a habit of its own")
+
+
+class HabitOrderIn(OrderIn):
+    move: MoveModel | None = Field(
+        default=None, description="A habit that becomes a subtask, or stops being one"
+    )
 
 
 class SuggestionOut(BaseModel):

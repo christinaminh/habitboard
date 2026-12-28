@@ -2,6 +2,7 @@
 import * as api from '../api.js';
 import {h} from '../dom.js';
 import {formatDay, t} from '../i18n.js';
+import {canBePartOf, hasParts, nesting} from '../subtasks.js';
 import {habitName, suggestionText} from '../views.js';
 import {choice, field, form, group, Problem, sortable, submit, weekdays} from './forms.js';
 
@@ -15,10 +16,10 @@ const TIMES = ['morning', 'afternoon', 'evening', 'night', 'any'];
 
 export async function render(app, argument, board) {
   const habits = await api.habits();
-  if (argument === 'new') return editor(app, null, board);
+  if (argument === 'new') return editor(app, null, habits, board);
   if (argument) {
     const habit = habits.find(item => item.id === Number(argument));
-    if (habit) return editor(app, habit, board);
+    if (habit) return editor(app, habit, habits, board);
   }
   return list(app, habits, board);
 }
@@ -36,8 +37,9 @@ function list(app, habits, board) {
     sortable(active, {
       open: habit => app.go(`habits/${habit.id}`), content: habit => summary(habit, board),
       name: habit => habit.name,
-      onMove: async moved => {
-        await api.orderHabits(moved.map(habit => habit.id)).catch(() => app.notify(t('error_save')));
+      ...nesting(active),
+      onMove: async ({ids, move}) => {
+        await api.orderHabits(ids, move).catch(() => app.notify(t('error_save')));
         app.go('habits');
       },
     }),
@@ -88,7 +90,7 @@ function summary(habit, board) {
   ];
 }
 
-async function editor(app, habit, board) {
+async function editor(app, habit, allHabits, board) {
   const schedule = habit?.schedule ?? {kind: 'daily'};
   const goal = habit?.goal ?? {kind: 'checkbox'};
   let owner = habit?.owner_id ?? null;
@@ -161,6 +163,20 @@ async function editor(app, habit, board) {
     timesPicker.hidden = kind !== 'times_per_week';
   };
 
+  const active = allHabits.filter(item => !item.archived_on);
+  const isParent = Boolean(habit) && hasParts(active, habit);
+  const parent = h('select', {});
+  /** The habits this can be part of depend on who does it. */
+  const showParents = () => {
+    const chosen = parent.value || String(habit?.parent_id ?? '');
+    const self = {id: habit?.id ?? null, owner_id: owner};
+    const options = active.filter(item => canBePartOf(active, self, item));
+    parent.replaceChildren(...[['', t('part_of_none')], ...options.map(item => [item.id, item.name])]
+      .map(([value, label]) => h('option', {value}, label)));
+    parent.value = options.some(item => String(item.id) === chosen) ? chosen : '';
+  };
+  showParents();
+
   const counts = h('input', {
     type: 'checkbox', checked: goal.kind === 'count', onchange: () => showCount(),
   });
@@ -186,6 +202,7 @@ async function editor(app, habit, board) {
     cue: cue.value,
     small_step: smallStep.value,
     topic: topic.value || null,
+    parent_id: parent.value ? Number(parent.value) : null,
     schedule: {kind, ...kind === 'weekdays' && {days: [...days].sort()}, ...kind === 'times_per_week' && {times}},
     goal: counts.checked
       ? {kind: 'count', target: Number(target.value), unit: unit.value.trim()} : {kind: 'checkbox'},
@@ -205,7 +222,8 @@ async function editor(app, habit, board) {
     field(t('name'), name),
     habit ? group(t('for_whom'), h('p', {}, ownerName), h('small', {}, t('owner_fixed')))
       : group(t('for_whom'), choice([[null, t('everyone')], ...board.people.map(p => [p.id, p.name])], owner,
-        value => { owner = value; }), h('small', {}, t('shared_hint'))),
+        value => { owner = value; showParents(); }), h('small', {}, t('shared_hint'))),
+    isParent ? null : field(t('part_of'), parent, t('part_of_hint')),
     group(t('how_often'), choice([
       ['daily', t('every_day')], ['weekdays', t('certain_days')], ['times_per_week', t('times_a_week')],
     ], kind, value => { kind = value; showSchedule(); }), dayPicker, timesPicker),
@@ -215,7 +233,7 @@ async function editor(app, habit, board) {
     field(t('small_step'), smallStep, t('small_step_hint')),
     field(t('study_label'), topic, t('study_hint')),
     finding,
-    h('label', {class: 'check-field'}, counts, t('counts')),
+    isParent ? null : h('label', {class: 'check-field'}, counts, t('counts')),
     countFields,
     group(t('icon'), h('div', {class: 'icons'}, ...icons), field(t('other_icon'), icon)),
     habit ? h('p', {class: 'muted'}, t('change_from_today')) : null,
@@ -229,6 +247,6 @@ async function editor(app, habit, board) {
           () => app.notify(t('error_save')));
         app.close('habits');
       },
-    }, t('archive_habit')), h('small', {class: 'muted'}, t('archive_hint'))) : null,
+    }, t('archive_habit')), h('small', {class: 'muted'}, isParent ? t('archive_parent_hint') : t('archive_hint'))) : null,
   ];
 }

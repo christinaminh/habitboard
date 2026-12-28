@@ -124,6 +124,8 @@ class Habit:
     """The smallest version worth doing on a hard day, such as "One page"."""
     topic: Topic | None = None
     """Which study to show after a miss. None finds it from the name."""
+    parent_id: int | None = None
+    """The habit this is a subtask of."""
 
     def __post_init__(self) -> None:
         starts = [rule.effective_from for rule in self.rules]

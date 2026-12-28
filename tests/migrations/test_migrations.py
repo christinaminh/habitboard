@@ -64,6 +64,8 @@ def test_upgrade_keeps_data_and_matches_a_new_install(
     assert [p.joined_on for p in store.people()] == [None, joined]
     assert store.password_hash() == ("hash" if dump.stem >= "v0004" else None)
     assert store.reasons() == ({(1, 1): "To feel well"} if dump.stem >= "v0006" else {})
+    parents = [habit.parent_id for habit in store.habits()]
+    assert parents == ([None, None, 3] if dump.stem >= "v0009" else [None, None, None])
     if dump.stem >= "v0002":
         night = Night(NightMode.OFF, time(21, 30), time(6)) if dump.stem >= "v0008" else Night()
         assert store.screens() == [Screen(1, "kitchen", "Kitchen", 1, 90, night)]

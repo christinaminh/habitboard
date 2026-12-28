@@ -285,5 +285,13 @@
   "restore_name": "Restore {name}",
   "restored": "{name} is back on the board",
   "move": "Move {name}",
-  "row_hint": "Tap a habit's name to edit it, or hold and drag to move it."
+  "row_hint": "Tap a habit's name to edit it. Hold and drag to move it, or drop it onto another habit to make it a subtask.",
+  "drop_own": "Its own habit",
+  "drop_part": "Subtask of {habit}",
+  "moved_into": "{habit} is now part of {parent}",
+  "parts_done": "{done} of {total} subtasks",
+  "part_of": "Part of",
+  "part_of_none": "Nothing, it's its own habit",
+  "part_of_hint": "Finishing the other habit finishes its subtasks too.",
+  "archive_parent_hint": "It leaves the board and keeps its history. Its subtasks stay, as habits of their own."
 }
