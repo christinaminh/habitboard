@@ -72,11 +72,12 @@ def admin_router(admin: AdminService, auth: Auth, backups: Backups | None) -> AP
         if not is_admin(auth, request):
             raise LoginRequiredError
 
-    def set_cookie(response: Response, token: str) -> None:
+    def set_cookie(request: Request, response: Response, token: str) -> None:
         response.set_cookie(
             COOKIE,
             token,
             max_age=int(SESSION_LENGTH.total_seconds()),
+            path=_cookie_path(request),
             httponly=True,
             samesite="strict",
         )
@@ -123,13 +124,13 @@ def admin_router(admin: AdminService, auth: Auth, backups: Backups | None) -> AP
         people = [person.to_domain() for person in body.people]
         admin.set_up(body.household.to_domain(), body.password, people)
         token = auth.start_session()
-        set_cookie(response, token)
+        set_cookie(request, response, token)
         return session(request, token)
 
     @public.post("/session", tags=["login"], responses={401: ERRORS[401], 429: {"model": ErrorOut}})
     def login(body: PasswordIn, request: Request, response: Response) -> SessionOut:
         token = auth.login(body.password, _client(request))
-        set_cookie(response, token)
+        set_cookie(request, response, token)
         return session(request, token)
 
     @public.post("/studies", tags=["habits"])
@@ -167,13 +168,13 @@ def admin_router(admin: AdminService, auth: Auth, backups: Backups | None) -> AP
     @private.delete("/session", status_code=204)
     def logout(request: Request, response: Response) -> None:
         auth.logout(request.cookies[COOKIE])
-        response.delete_cookie(COOKIE)
+        response.delete_cookie(COOKIE, path=_cookie_path(request))
 
     @private.put("/password", responses={429: {"model": ErrorOut}})
     def change_password(body: PasswordChangeIn, request: Request, response: Response) -> SessionOut:
         """Change the password. Every other device is logged out."""
         token = auth.change_password(body.current, body.new, _client(request))
-        set_cookie(response, token)
+        set_cookie(request, response, token)
         return session(request, token)
 
     @private.put("/household")
@@ -351,6 +352,11 @@ def _client(request: Request) -> str:
     return request.client.host if request.client else ""
 
 
+def _cookie_path(request: Request) -> str:
+    """Other apps at the same address do not need to see the login."""
+    return f"{request.scope.get('root_path', '')}/"
+
+
 def _address(request: Request) -> str:
     """Return the admin address for a phone, since a kiosk may use "localhost"."""
     host = request.url.hostname or ""
@@ -358,4 +364,7 @@ def _address(request: Request) -> str:
         name = socket.gethostname()
         host = name if "." in name else f"{name}.local"
     port = f":{request.url.port}" if request.url.port else ""
-    return f"{request.url.scheme}://{host}{port}/admin".lower()
+    return (
+        f"{request.url.scheme}://{host}{port}".lower()
+        + f"{request.scope.get('root_path', '')}/admin"
+    )

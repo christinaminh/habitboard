@@ -9,7 +9,7 @@ from pathlib import Path
 
 from habitboard.auth import MIN_PASSWORD_LENGTH, hash_password
 from habitboard.backup import Backups, restore
-from habitboard.config import ConfigError, load_config
+from habitboard.config import ConfigError, Hosting, load_config
 from habitboard.demo import load_demo
 from habitboard.server import Server
 from habitboard.service import BoardService
@@ -53,7 +53,7 @@ def main() -> None:
                 store = Store(database)
                 store.save_password_hash(hash_password(DEMO_PASSWORD))
                 load_demo(store)
-                _serve(BoardService(store), host, port)
+                _serve(BoardService(store), host, port, config.hosting)
         else:
             database = Database(config.database_path)
             if args.restore:
@@ -75,7 +75,7 @@ def main() -> None:
             if args.backup:
                 _back_up(backups)
             else:
-                _serve(board, host, port, backups)
+                _serve(board, host, port, config.hosting, backups)
     except (ConfigError, DatabaseError) as error:
         sys.exit(f"habitboard: {error}")
 
@@ -107,9 +107,11 @@ def _restore(database: Database, file: Path) -> None:
         print(f"What was there before is in {saved}")
 
 
-def _serve(board: BoardService, host: str, port: int, backups: Backups | None = None) -> None:
-    print(f"Habitboard is at http://{host}:{port}", flush=True)
-    Server(board, host, port, backups).run()
+def _serve(
+    board: BoardService, host: str, port: int, hosting: Hosting, backups: Backups | None = None
+) -> None:
+    print(f"Habitboard is at http://{host}:{port}{hosting.base_path}", flush=True)
+    Server(board, host, port, backups, hosting).run()
 
 
 if __name__ == "__main__":

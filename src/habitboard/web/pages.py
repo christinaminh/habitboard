@@ -1,10 +1,11 @@
 """Serves the board, the admin page and their static files."""
 
 from hashlib import sha256
+from importlib.metadata import version
 from pathlib import Path
 
-from fastapi import FastAPI, Response
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from habitboard.storage.store import Store
@@ -21,15 +22,23 @@ def page_version(static: Path = STATIC) -> str:
     return digest.hexdigest()[:16]
 
 
+def page(name: str, request: Request) -> HTMLResponse:
+    """Return a page with its files under the path where the board is served."""
+    text = (STATIC / name).read_text("utf-8")
+    text = text.replace('="/static/', f'="{request.scope.get("root_path", "")}/static/')
+    text = text.replace("<html ", f'<html data-version="{version("habitboard")}" ', 1)
+    return HTMLResponse(text)
+
+
 def add_pages(app: FastAPI, store: Store) -> None:
     @app.get("/", include_in_schema=False)
     @app.get("/screen/{slug}", include_in_schema=False)
-    def board() -> FileResponse:
-        return FileResponse(STATIC / "index.html")
+    def board(request: Request) -> HTMLResponse:
+        return page("index.html", request)
 
     @app.get("/admin", include_in_schema=False)
-    def admin() -> FileResponse:
-        return FileResponse(STATIC / "admin.html")
+    def admin(request: Request) -> HTMLResponse:
+        return page("admin.html", request)
 
     @app.get("/avatars/{image_id}.png", include_in_schema=False)
     def avatar(image_id: str) -> Response:

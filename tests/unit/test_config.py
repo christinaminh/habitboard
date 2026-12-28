@@ -33,3 +33,25 @@ def test_mistakes_are_reported(tmp_path: Path, text: str) -> None:
 def test_missing_file_is_reported(tmp_path: Path) -> None:
     with pytest.raises(ConfigError):
         load_config(tmp_path / "missing.yaml", env={})
+
+
+@pytest.mark.parametrize(
+    ("text", "base_path"), [("/habits", "/habits"), ("/a/b/", "/a/b"), ("/", ""), ('""', "")]
+)
+def test_base_path(tmp_path: Path, text: str, base_path: str) -> None:
+    file = tmp_path / "config.yaml"
+    file.write_text(f"base_path: {text}\n", "utf-8")
+
+    assert load_config(file, env={}).hosting.base_path == base_path
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["base_path: habits", "base_path: //a", "base_path: /a/..", "frame_ancestors: a; script-src *"],
+)
+def test_unsafe_hosting_is_refused(tmp_path: Path, text: str) -> None:
+    file = tmp_path / "config.yaml"
+    file.write_text(text, "utf-8")
+
+    with pytest.raises(ConfigError):
+        load_config(file, env={})

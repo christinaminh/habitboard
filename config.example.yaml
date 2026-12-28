@@ -7,6 +7,16 @@ host: 127.0.0.1
 
 port: 8080
 
+# For running behind a reverse proxy, or inside another page. See docs/embedding.md.
+# The path in front of every address, such as /habits. A trusted proxy can also send it as
+# X-Forwarded-Prefix, and then this can stay empty.
+base_path: ""
+# Proxies whose headers are believed: addresses or networks, separated by commas.
+trusted_proxies: 127.0.0.1,::1
+# Which pages may show the board in a frame, as in the frame-ancestors directive of a
+# Content-Security-Policy. 'self' means pages at the same address, and 'none' forbids it.
+frame_ancestors: "'self'"
+
 # Where the database is stored.
 data_dir: data
 

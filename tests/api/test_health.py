@@ -11,6 +11,9 @@ def test_health_reports_ok(client: TestClient) -> None:
 def test_openapi_describes_the_api(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
     assert {path for path in paths if not path.startswith("/api/v1/admin/")} == {
+        "/manifest.json",
+        "/healthz",
+        "/badge",
         "/api/v1/health",
         "/api/v1/session",
         "/api/v1/setup",

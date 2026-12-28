@@ -7,21 +7,28 @@ import uvicorn
 from habitboard.api.app import create_app
 from habitboard.api.live import LiveBoard
 from habitboard.backup import Backups
+from habitboard.config import Hosting
 from habitboard.service import BoardService
 
 
 class Server(uvicorn.Server):
     def __init__(
-        self, service: BoardService, host: str, port: int, backups: Backups | None = None
+        self,
+        service: BoardService,
+        host: str,
+        port: int,
+        backups: Backups | None = None,
+        hosting: Hosting | None = None,
     ) -> None:
         self._backups = backups
         self._live = LiveBoard(service)
         super().__init__(
             uvicorn.Config(
-                create_app(service, self._live, backups=backups),
+                create_app(service, self._live, backups=backups, hosting=hosting),
                 host=host,
                 port=port,
                 log_level="warning",
+                proxy_headers=False,  # The app does this, for the proxies in the settings.
                 timeout_graceful_shutdown=5,
             )
         )
