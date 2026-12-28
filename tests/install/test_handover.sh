@@ -16,7 +16,9 @@ cat > "$work/bin/systemctl" <<'EOF'
 echo "systemctl $*" >> "$CALLS"
 EOF
 cp -R deploy helpers "$work/bundle/"
-printf 'echo "install $*" >> "$CALLS"\n' > "$work/bundle/install.sh"
+cat > "$work/bundle/install.sh" <<'EOF'
+echo "install $*" >> "$CALLS"
+EOF
 cat > "$work/route" <<'EOF'
 #!/bin/sh
 echo "route $*" >> "$CALLS"
