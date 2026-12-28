@@ -66,3 +66,7 @@ def test_day_level_comes_back(backlight: ModuleType, folder: Path) -> None:
     after.set(after.day)
     assert brightness.read_text() == "20"
     assert not memory.exists()
+
+
+def test_day_when_something_else_manages_the_display(backlight: ModuleType) -> None:
+    assert backlight.choose_level(None, "23:00", False, 15, 31) == 15

@@ -107,8 +107,12 @@ class AdminService:
         name: str,
         default_person_id: int | None,
         idle_seconds: int,
-        night: Night,
+        night: Night | None,
     ) -> None:
+        """Change a screen. Without a night, it keeps the one it has."""
+        if night is None:
+            screens = self._store.screens()
+            night = next((item.night for item in screens if item.id == screen_id), Night())
         self._store.update_screen(screen_id, name, default_person_id, idle_seconds, night)
         self._board.changed()
 

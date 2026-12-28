@@ -2,9 +2,10 @@
 import * as api from '../api.js';
 import '../keyboard.js';
 import {h} from '../dom.js';
+import {backoff} from '../backoff.js';
 import {loadStrings, setLocale, t} from '../i18n.js';
 import {cameFrom} from '../place.js';
-import {connectShell, isTyping, shell} from '../shell.js';
+import {connectShell, isTyping, onShell, shell, whenVisible} from '../shell.js';
 import {field, form, submit} from './forms.js';
 import * as habits from './habits.js';
 import * as people from './people.js';
@@ -26,7 +27,9 @@ let shown = 0;
 let hasChanges = () => false;
 
 const from = new URLSearchParams(location.search).get('from') ?? '';
-const board = cameFrom();
+const wait = backoff();
+let again;
+let board = cameFrom();
 
 /** Whether the board opened one habit to edit, rather than the settings. */
 let isFromRow = Boolean(from) && /^#habits\/(\d+|new)$/.test(location.hash);
@@ -77,7 +80,17 @@ const app = {
   },
 };
 
+/** Say that something did not load, and load it again after a while. */
+function retry(action) {
+  const go = () => { clearTimeout(again); action(); };
+  main.replaceChildren(h('p', {class: 'error'}, t('error_load')),
+    h('button', {class: 'secondary', onclick: go}, t('try_again')));
+  clearTimeout(again);
+  again = setTimeout(whenVisible, wait.next(), go);
+}
+
 async function show() {
+  clearTimeout(again);
   const turn = shown += 1;
   hasChanges = () => false;
   let content;
@@ -89,18 +102,18 @@ async function show() {
     const page = Object.hasOwn(PAGES, name) ? name : 'habits';
     try {
       const {body} = await api.getBoard();
+      wait.reset();
       setLocale(body.household.locale);
       content = await PAGES[page].render(app, argument, body);
       if (turn !== shown) return;
       nav.replaceChildren(
-        h('a', {class: 'back', href: board}, t('back_to_board')),
+        h('a', {class: 'back', 'data-to-board': '', href: board}, t('back_to_board')),
         ...!session.logged_in ? [] : Object.keys(PAGES).map(key => h('a', {
           href: `#${key}`, 'aria-current': key === page && 'page',
         }, t(`page_${key}`))));
     } catch (error) {
       if (error.code !== 'login_required') {
-        main.replaceChildren(h('p', {class: 'error'}, t('error_load')),
-          h('button', {class: 'secondary', onclick: show}, t('try_again')));
+        if (turn === shown) retry(show);
         return;
       }
       app.logIn();
@@ -123,7 +136,7 @@ function loginPage(reason, then) {
     form(async () => app.signedIn(await api.login(password.value), then),
       field(t('password'), password), h('div', {class: 'actions'}, submit(t('log_in')))),
     h('p', {class: 'muted'}, t('forgot_password')),
-    h('p', {}, h('a', {href: board}, t('back_to_board'))),
+    h('p', {}, h('a', {'data-to-board': '', href: board}, t('back_to_board'))),
   ];
 }
 
@@ -168,12 +181,19 @@ connectShell(() => hasChanges() || isTyping());
 
 await loadStrings();
 document.title = t('admin_title');
-try {
-  await app.signedIn(await api.session());
-} catch {
-  main.replaceChildren(h('p', {class: 'error'}, t('error_load')),
-    h('button', {class: 'secondary', onclick: () => location.reload()}, t('try_again')));
+onShell(() => {
+  board = cameFrom(); // The theme in it may have changed.
+  for (const link of document.querySelectorAll('[data-to-board]')) link.href = board;
+});
+
+async function start() {
+  try {
+    await app.signedIn(await api.session());
+  } catch {
+    retry(start);
+  }
 }
+await start();
 addEventListener('hashchange', () => {
   isFromRow = false;
   show();

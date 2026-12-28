@@ -1,9 +1,11 @@
 /** A person's past days as a grid: a week or a month of every habit, or a month of one. */
 import * as api from './api.js';
+import {backoff} from './backoff.js';
 import {check, h} from './dom.js';
 import {burn, flame, ignite, levelWhenDone} from './flames.js';
 import {foldButton, unfolded} from './folds.js';
 import {formatDay, t} from './i18n.js';
+import {whenVisible} from './shell.js';
 import {colors, consistencyText, pageHead, streakText} from './views.js';
 
 const DAY_MS = 86_400_000;
@@ -14,6 +16,7 @@ let shown = null; // {key, habits}: what was loaded last
 let back = 0; // How many weeks or months ago
 let wanted = 0; // Where to start on the next page
 let route = '';
+const wait = backoff();
 
 /** Read an address such as #person-1, #person-1-month, #person-1-today, or #person-1-5 for one habit. */
 export function parse(hash) {
@@ -79,9 +82,16 @@ async function load(personId, start, end, place, key, redraw) {
     const {body} = await api.history(personId, start, end);
     if (load.wanted !== key) return;
     shown = {place, key, habits: body};
+    wait.reset();
   } catch {
     if (load.wanted !== key) return;
     shown = {place, key, habits: shown?.place === place ? shown.habits : undefined};
+    // Drawing the page again loads it again, unless another one is shown by then.
+    setTimeout(whenVisible, wait.next(), () => {
+      if (shown?.key !== key) return;
+      shown.key = null;
+      redraw();
+    });
   }
   load.wanted = null;
   redraw();

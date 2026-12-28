@@ -19,12 +19,13 @@ a { color: inherit; }
   border-radius: .7rem; text-decoration: none; font-weight: 600;
 }
 #nav a[aria-current] { background: var(--person); color: var(--on-person); }
-@media (max-width: 30rem) { #nav { gap: 0; } #nav a { padding: 0 .45rem; font-size: .95rem; } }
+@media (max-width: 30rem) { #nav { gap: 0; } #nav a { padding: 0 .45rem; font-size: max(.95rem, var(--least)); } }
 #nav .back { color: var(--muted); }
 
 .field { display: grid; gap: .3rem; margin: 0 0 1.1rem; border: 0; padding: 0; min-width: 0; }
 .field > span, .field > legend { font-weight: 600; padding: 0; margin-bottom: .3rem; }
 .field > span { margin: 0; }
+small { font-size: max(.83em, var(--least)); }
 .field small { color: var(--muted); }
 input:not([type="checkbox"], [type="color"], [type="file"]), select {
   width: 100%; min-height: 3rem; padding: .5rem .8rem; border-radius: .7rem;
@@ -47,7 +48,7 @@ input[type="checkbox"] { width: 1.4rem; height: 1.4rem; margin: 0; }
 .button { margin: .8rem 0 1.4rem; }
 [data-typing] { scrollbar-width: none; }
 [data-typing] #main { padding-bottom: calc(var(--keyboard) + 2rem); }
-.danger { color: var(--missed); }
+.danger { color: var(--alarm); }
 button:disabled { opacity: .35; cursor: default; }
 
 /* Saving is always in reach. While typing, the keyboard needs the room. */
@@ -81,7 +82,7 @@ dialog .secondary { flex: 1; }
 .steps { color: var(--muted); }
 .person-row { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; }
 .person-row .avatar { width: 2.6rem; }
-.error { color: var(--missed); font-weight: 600; }
+.error { color: var(--alarm); font-weight: 600; }
 .preview .avatar { width: 5rem; height: 5rem; margin-bottom: 1rem; font-size: 2.6rem; }
 .swatch { width: 3rem; height: 3rem; border-radius: 50%; }
 .swatch[aria-pressed="true"]::after { content: "✓"; font-weight: 700; }
@@ -94,4 +95,4 @@ input[type="file"] { min-height: 3rem; font: inherit; }
   background: var(--ink); color: var(--bg); font-weight: 600;
 }
 #notice.visible { display: flex; align-items: center; gap: 1rem; }
-#notice button { min-height: 2.6rem; padding: 0 1rem; border-radius: .7rem; background: var(--bg); color: var(--ink); font-weight: 700; }
+#notice button { min-height: max(2.6rem, var(--touch)); padding: 0 1rem; border-radius: .7rem; background: var(--bg); color: var(--ink); font-weight: 700; }

@@ -281,17 +281,17 @@ class ScreenOut(BaseModel):
     name: str
     default_person_id: int | None = Field(description="Null shows everyone")
     idle_seconds: int = Field(description="Time without a touch before the default view returns")
-    night: NightModel
+    night: NightModel | None = Field(description="Null if the board does not manage displays")
 
     @classmethod
-    def of(cls, screen: Screen) -> "ScreenOut":
+    def of(cls, screen: Screen, manage_displays: bool = True) -> "ScreenOut":
         return cls(
             id=screen.id,
             slug=screen.slug,
             name=screen.name,
             default_person_id=screen.default_person_id,
             idle_seconds=screen.idle_seconds,
-            night=NightModel.of(screen.night),
+            night=NightModel.of(screen.night) if manage_displays else None,
         )
 
 
@@ -348,7 +348,7 @@ class BoardOut(BaseModel):
     suggestions: list[SuggestionOut] = Field(description="Better places for habits in the day")
 
     @classmethod
-    def of(cls, board: Board) -> "BoardOut":
+    def of(cls, board: Board, manage_displays: bool = True) -> "BoardOut":
         household = board.household
         return cls(
             revision=board.revision,
@@ -363,7 +363,7 @@ class BoardOut(BaseModel):
             day_ends_at=board.day_ends_at,
             people=[PersonOut.of(p) for p in board.people],
             habits=[HabitOut.of(h) for h in board.habits],
-            screens=[ScreenOut.of(s) for s in board.screens],
+            screens=[ScreenOut.of(s, manage_displays) for s in board.screens],
             suggestions=[SuggestionOut.of(s) for s in board.suggestions],
         )
 
@@ -389,6 +389,7 @@ class ErrorOut(BaseModel):
         "login_required",
         "wrong_password",
         "too_many_attempts",
+        "wrong_origin",
     ]
     message: str
 

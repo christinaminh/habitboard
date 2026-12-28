@@ -9,7 +9,8 @@ import {shell} from './shell.js';
 import {editButton, isOpen as isSlidOpen, swipeable} from './swipe.js';
 import {formatDay, formatTime, t} from './i18n.js';
 
-export const colors = color => ({'--person': color, '--on-person': textOn(color)});
+/** A person's color. base.css turns it into the ones to use, which are darker at night. */
+export const colors = color => ({'--own': color, '--on-own': textOn(color)});
 
 export function avatar(person) {
   const {kind, value} = person.avatar;

@@ -3,11 +3,12 @@ import * as api from '../api.js';
 import {h, screenName} from '../dom.js';
 import {t} from '../i18n.js';
 import {COLORS, form, newPassword, Problem, submit} from './forms.js';
+import {colors} from '../views.js';
 import {householdFields} from './household.js';
 
 /** `board` is where to go afterwards, if this is a wall screen. */
 export function setup(app, board) {
-  const [, slug] = board.match(/^\/screen\/(.+)$/) ?? [];
+  const [, slug] = board.match(/\/screen\/([^/?]+)/) ?? [];
   const box = h('div');
   const household = householdFields();
   const people = ['', ''];
@@ -28,7 +29,7 @@ export function setup(app, board) {
   const peopleStep = () => {
     const rows = h('div');
     const draw = () => rows.replaceChildren(...people.map((name, index) => h('div', {class: 'person-row'},
-      h('span', {class: 'avatar', style: {'--person': COLORS[index % COLORS.length]}, 'aria-hidden': 'true'},
+      h('span', {class: 'avatar', style: colors(COLORS[index % COLORS.length]), 'aria-hidden': 'true'},
         [...name][0]?.toUpperCase() ?? ''),
       h('input', {
         value: name, maxlength: 40, autocomplete: 'off', 'aria-label': t('person_name', {number: index + 1}),

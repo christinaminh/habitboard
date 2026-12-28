@@ -1,7 +1,8 @@
 /** Taking a habit off the board, with a way back. */
 import * as api from './api.js';
+import {keyFor} from './memory.js';
 
-const KEY = 'habitboard-archived';
+const KEY = keyFor('archived');
 
 /** Archive a habit, and return what undoing it needs. */
 export async function archive(habit, habits) {

@@ -131,3 +131,75 @@ def test_the_badge_counts_what_is_left(client: TestClient) -> None:
         done = {"id": f"tap{person}" * 4, "habit_id": 1, "person_id": person}
         assert client.post("/api/v1/completions", json=done).is_success
         assert client.get("/badge").json() == left
+
+
+def test_pages_start_as_the_home_screen_asks(store: Store, clock: Clock) -> None:
+    client = make(store, clock, Hosting(keyboard_screens=frozenset({"hall"})))
+
+    def start(path: str) -> str:
+        return client.get(path).text.partition("<body>")[0]
+
+    for page in ("/", "/admin"):
+        asked = start(f"{page}?embedded=1&screen=hall&theme=night")
+        assert 'data-home-theme="night"' in asked and 'data-keyboard="on"' in asked
+        # The home screen's colors win over the board's own.
+        assert asked.index("/static/base.css") < asked.index('href="/shared/theme.css"')
+        assert "data-keyboard" not in start(f"{page}?embedded=1&screen=other&theme=night")
+        assert "data-home-theme" not in start(f'{page}?embedded=1&theme="><script>')
+        alone = start(f"{page}?screen=hall&theme=night")
+        assert "/shared/" not in alone and "data-home-theme" not in alone
+
+
+@pytest.mark.parametrize(
+    ("origin", "status"),
+    [
+        (None, 201),  # A script or another program
+        ("http://testserver", 201),
+        ("http://TestServer", 201),
+        ("null", 403),
+        ("", 403),
+        ("http://testserver:8080", 403),
+        ("http://evil.example", 403),
+        ("http://testserver.evil.example", 403),
+        ("http://evil.example/testserver", 403),
+    ],
+)
+def test_changes_from_other_websites_are_refused(
+    client: TestClient, origin: str | None, status: int
+) -> None:
+    headers = {} if origin is None else {"Origin": origin}
+
+    response = client.post("/api/v1/setup", json=SETUP, headers=headers)
+
+    assert response.status_code == status
+    if status == 403:
+        assert response.json()["error"] == "wrong_origin"
+        assert client.get("/api/v1/session").json()["needs_setup"] is True
+    assert client.get("/api/v1/health", headers=headers).status_code == 200  # Reading is fine.
+    assert response.headers["referrer-policy"] == "same-origin"
+
+
+def test_a_change_with_a_port_in_its_address(client: TestClient) -> None:
+    headers = {"Host": "server.local:8090", "Origin": "http://server.local:8090"}
+
+    assert client.post("/api/v1/setup", json=SETUP, headers=headers).status_code == 201
+
+
+def test_leaving_displays_to_something_else(store: Store, clock: Clock) -> None:
+    own, other = (make(store, clock, Hosting(manage_displays=manage)) for manage in (True, False))
+    session = own.post("/api/v1/setup", json=SETUP).json()
+    own.post("/api/v1/screens", json={"name": "Hall"})
+    [before] = own.get("/api/v1/board").json()["screens"]
+    assert before["night"]["mode"] == "dim"
+
+    [screen] = other.get("/api/v1/board").json()["screens"]
+    assert screen == {**before, "night": None}
+    other.cookies = own.cookies
+    other.headers["Habitboard-CSRF"] = session["csrf_token"]
+    change = {"name": "Landing", "default_person_id": None, "idle_seconds": 30}
+    assert other.put(f"/api/v1/admin/screens/{screen['id']}", json=change).status_code == 204
+    assert other.put("/api/v1/admin/screens/99", json=change).status_code == 404
+
+    # The screen's own night is kept, for when the board manages displays again.
+    [after] = make(store, clock, Hosting()).get("/api/v1/board").json()["screens"]
+    assert after == {**before, **change}

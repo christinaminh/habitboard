@@ -1,71 +1,76 @@
 /**
  * Talks to a home screen that shows the board in a frame, as docs/display-contract.md describes.
- * That page then decides about night, themes and the backlight. Without one, nothing here happens.
+ * That page then decides about night, themes and the backlight. Without one, this only notices
+ * whether the page can be seen.
  */
-import {isEmbedded, isFramed} from './place.js';
+import {isEmbedded, rememberTheme, slugInAddress, themeInAddress} from './place.js';
 
 const PROTOCOL = 'home-display';
 const VERSION = 1;
 const APP_ID = 'habits';
 const THEME_FILE = '/shared/theme.css';
-const MEMORY = 'habitboard-shell'; // So that a reload at night does not light up the room
 const THEMES = ['light', 'dark', 'night'];
-const RETRY_MS = 2000;
+const EAGER_MS = 1000; // How often to say that the board is ready, for the first minute
+const PATIENT_MS = 30_000; // And after that
+const EAGER_TIMES = 60;
 const CHECK_MS = 1000;
-const ACTIVITY_MS = 1000;
+const ACTIVITY_MS = 10_000;
 
 const root = document.documentElement;
-const state = {isEmbedded, theme: null, night: false, visible: true, screenId: null, keyboard: null};
+const state = {isEmbedded, visible: !document.hidden, screenId: slugInAddress};
 const listeners = [];
+let isShown = true; // What the home screen says. A browser does not notice that a frame is hidden.
 let isAnswered = false;
 let isBusy = () => false;
 let wasBusy = null;
 let badge = null;
 let lastActivity = -Infinity;
 
-/** What the home screen said. The board follows its own settings unless isEmbedded is true. */
+/** Whether a home screen is in charge, which screen this is, and whether anyone can see the page. */
 export const shell = state;
 
 /** Call a function after each change. */
 export const onShell = listener => listeners.push(listener);
 
+/** Do something once the page can be seen, which may be now. */
+export function whenVisible(action) {
+  if (state.visible) action();
+  else waiting.add(action);
+}
+const waiting = new Set();
+
 function send(type, payload = {}) {
-  if (isFramed) parent.postMessage({protocol: PROTOCOL, version: VERSION, type, payload}, location.origin);
+  if (isEmbedded) parent.postMessage({protocol: PROTOCOL, version: VERSION, type, payload}, location.origin);
 }
 
-const setTheme = value => { if (THEMES.includes(value)) state.theme = value; };
+function setTheme(theme) {
+  if (!THEMES.includes(theme)) return;
+  root.dataset.homeTheme = theme;
+  rememberTheme(theme);
+}
 
 const messages = {
-  'shell:init'({screenId, theme, nightMode, keyboard}) {
+  'shell:init'({screenId, theme, visible}) {
     isAnswered = true;
     if (typeof screenId === 'string' && screenId) state.screenId = screenId;
     setTheme(theme);
-    if (nightMode !== undefined) state.night = isActive(nightMode);
-    if (typeof keyboard === 'boolean') state.keyboard = keyboard;
-    if (wasBusy !== null) send('app:busy', {busy: wasBusy});
+    if (typeof visible === 'boolean') isShown = visible;
+    wasBusy = null; // It forgot this when the board said that it was ready.
+    checkBusy();
     if (badge) send('app:badge', badge);
   },
   'shell:theme'({theme}) { setTheme(theme); },
-  'shell:night'({active}) { state.night = active === true; },
-  'shell:visibility'({visible}) { state.visible = visible !== false; },
+  'shell:visibility'({visible}) { if (typeof visible === 'boolean') isShown = visible; },
 };
 
-const isActive = value => typeof value === 'object' ? value?.active === true : value === true;
-
-function show() {
-  if (!state.isEmbedded) return;
-  // Either way of saying that it is night is enough, so a room never lights up by mistake.
-  const isNight = state.night || state.theme === 'night';
-  if (isNight || state.theme) root.dataset.homeTheme = isNight ? 'night' : state.theme;
-  root.dataset.night = isNight ? 'shell' : '';
+function changed() {
+  state.visible = isShown && !document.hidden;
   root.toggleAttribute('data-away', !state.visible);
-  sessionStorage.setItem(MEMORY, JSON.stringify({theme: state.theme, night: state.night}));
-  if (!document.getElementById('home-theme')) {
-    const link = Object.assign(document.createElement('link'), {
-      id: 'home-theme', rel: 'stylesheet', href: THEME_FILE,
-    });
-    document.head.append(link);
-  }
+  for (const listener of listeners) listener();
+  if (!state.visible) return;
+  const actions = [...waiting];
+  waiting.clear();
+  for (const action of actions) action();
 }
 
 function receive({origin, source, data}) {
@@ -73,33 +78,32 @@ function receive({origin, source, data}) {
   if (data?.protocol !== PROTOCOL || data.version !== VERSION) return;
   if (!Object.hasOwn(messages, data.type)) return;
   messages[data.type](data.payload ?? {});
-  if (data.type === 'shell:init') state.isEmbedded = true;
-  show();
-  for (const listener of listeners) listener();
+  changed();
 }
 
 function checkBusy() {
+  if (!isAnswered) return;
   const busy = Boolean(isBusy());
   if (busy !== wasBusy) send('app:busy', {busy});
   wasBusy = busy;
 }
 
-function introduce() {
+/** Say that the board is ready until the home screen answers, because it may still be starting. */
+function introduce(times = 1) {
+  if (isAnswered) return;
   send('app:ready', {id: APP_ID, version: root.dataset.version});
-  // A home screen that is still starting may have missed it.
-  setTimeout(() => { if (isEmbedded && !isAnswered) introduce(); }, RETRY_MS);
+  setTimeout(introduce, times < EAGER_TIMES ? EAGER_MS : PATIENT_MS, times + 1);
 }
 
 /** Start talking. `busy` says whether someone is in the middle of something. */
 export function connectShell(busy) {
-  if (!isFramed) return;
+  if (!isEmbedded) return;
   isBusy = busy;
   introduce();
-  checkBusy();
   setInterval(checkBusy, CHECK_MS);
-  for (const event of ['pointerdown', 'keydown', 'wheel']) {
-    addEventListener(event, () => {
-      if (performance.now() - lastActivity < ACTIVITY_MS) return;
+  for (const event of ['pointerdown', 'touchmove', 'wheel', 'keydown']) {
+    addEventListener(event, ({isTrusted}) => {
+      if (!isTrusted || performance.now() - lastActivity < ACTIVITY_MS) return;
       lastActivity = performance.now();
       send('app:activity'); // The home screen cannot see touches inside a frame.
     }, {capture: true, passive: true});
@@ -116,8 +120,14 @@ export function sendBadge(count, label) {
 export const isTyping = () => document.querySelector('dialog[open]') !== null
   || document.activeElement?.matches('input:not([type="checkbox"], [type="color"], [type="file"]), select, textarea');
 
-if (isFramed) addEventListener('message', receive);
+document.addEventListener('visibilitychange', changed);
 if (isEmbedded) {
-  Object.assign(state, JSON.parse(sessionStorage.getItem(MEMORY)));
-  show();
+  addEventListener('message', receive);
+  setTheme(themeInAddress);
+  // The server adds this if the address says that the page is embedded.
+  if (!document.getElementById('home-theme')) {
+    document.head.append(Object.assign(document.createElement('link'), {
+      id: 'home-theme', rel: 'stylesheet', href: THEME_FILE,
+    }));
+  }
 }

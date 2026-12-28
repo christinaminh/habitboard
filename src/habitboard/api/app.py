@@ -10,6 +10,7 @@ from habitboard.admin import AdminService
 from habitboard.api.admin_routes import add_auth_error_handlers, admin_router
 from habitboard.api.embedding import embedding_router
 from habitboard.api.live import LiveBoard
+from habitboard.api.origin import OriginMiddleware
 from habitboard.api.proxy import ProxyMiddleware
 from habitboard.api.routes import add_error_handlers, api_router
 from habitboard.auth import Auth
@@ -19,7 +20,8 @@ from habitboard.service import BoardService
 from habitboard.web.pages import add_pages
 
 SECURITY_HEADERS = {
-    "Referrer-Policy": "no-referrer",
+    # Not "no-referrer", which would also hide where a change comes from. See OriginMiddleware.
+    "Referrer-Policy": "same-origin",
     "X-Content-Type-Options": "nosniff",
 }
 
@@ -67,6 +69,7 @@ def create_app(
         redoc_url=None,
     )
 
+    app.add_middleware(OriginMiddleware)
     app.add_middleware(HeadersMiddleware, frame_ancestors=hosting.frame_ancestors)
     app.add_middleware(
         ProxyMiddleware,
@@ -74,9 +77,11 @@ def create_app(
         trusted_proxies=hosting.trusted_proxies,
     )
     app.include_router(embedding_router(service))
-    app.include_router(api_router(service, live or LiveBoard(service), auth))
+    app.include_router(
+        api_router(service, live or LiveBoard(service, hosting.manage_displays), auth)
+    )
     app.include_router(admin_router(admin, auth, backups))
     add_error_handlers(app)
     add_auth_error_handlers(app)
-    add_pages(app, service.store)
+    add_pages(app, service.store, hosting.keyboard_screens)
     return app

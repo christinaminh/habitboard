@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from starlette.concurrency import run_in_threadpool
 
 from habitboard.api.models import BoardOut
-from habitboard.service import BoardService, SetupRequiredError
+from habitboard.service import Board, BoardService, SetupRequiredError
 from habitboard.web.pages import page_version
 
 PING_SECONDS = 10
@@ -18,14 +18,24 @@ PING_SECONDS = 10
 class LiveBoard:
     """Wakes connected screens when the board changes."""
 
-    def __init__(self, service: BoardService, ping_seconds: float = PING_SECONDS) -> None:
+    def __init__(
+        self,
+        service: BoardService,
+        manage_displays: bool = True,
+        ping_seconds: float = PING_SECONDS,
+    ) -> None:
         self._service = service
+        self._manage_displays = manage_displays
         self._ping_seconds = ping_seconds
         self._waiting: set[Callable[[], None]] = set()
         self._closed = False
         self._page = page_version()
         self._json: tuple[int, str] = (0, "")
         service.on_change(self._notify)
+
+    def show(self, board: Board) -> BoardOut:
+        """Return the board as clients get it."""
+        return BoardOut.of(board, self._manage_displays)
 
     async def stream(self) -> AsyncIterator[str]:
         """Send the whole board now, after every change, and when the day resets."""
@@ -69,7 +79,7 @@ class LiveBoard:
         except SetupRequiredError:
             return -1, "null", self._ping_seconds
         if self._json[0] != board.revision:
-            self._json = (board.revision, BoardOut.of(board).model_dump_json())
+            self._json = (board.revision, self.show(board).model_dump_json())
         left = (board.day_ends_at - datetime.now(UTC)).total_seconds()
         return board.revision, self._json[1], left
 

@@ -5,9 +5,9 @@
 import {h} from './dom.js';
 import {emojiGroups} from './emojis.js';
 import {t} from './i18n.js';
-import {onShell, shell} from './shell.js';
+import {keyFor} from './memory.js';
 
-const KEY = 'habitboard-keyboard';
+const KEY = keyFor('keyboard');
 const REPEAT_AFTER_MS = 450;
 const REPEAT_MS = 80;
 const HIDE_MS = 250; // Hiding moves the page, which must not happen in the middle of a tap.
@@ -188,14 +188,9 @@ if (asked) {
   history.replaceState(null, '', address);
 }
 
-/** A home screen knows best whether its display has a keyboard. */
-const isWanted = () => shell.keyboard ?? localStorage.getItem(KEY) === 'on';
-let isReady = false;
-
-function start() {
-  if (isReady || !isWanted()) return;
-  isReady = true;
-  addEventListener('focusin', event => { if (isWanted() && event.target.matches(TYPED)) open(event.target); });
+// Inside a home screen, the server's settings say which screens have no keyboard.
+if (document.documentElement.dataset.keyboard === 'on' || localStorage.getItem(KEY) === 'on') {
+  addEventListener('focusin', event => { if (event.target.matches(TYPED)) open(event.target); });
   addEventListener('focusout', event => { if (event.target === field) leave(); });
   for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => clearInterval(repeat));
   // The small clock button is hard to hit with a finger.
@@ -203,6 +198,3 @@ function start() {
     if (event.target.matches('input[type="time"]')) event.target.showPicker();
   });
 }
-
-start();
-onShell(start);

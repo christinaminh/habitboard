@@ -45,7 +45,8 @@ from habitboard.images import MAX_BYTES, BadImageError
 from habitboard.storage.store import NotFoundError
 from habitboard.storage.transfer import BadExportError, Export
 
-COOKIE = "habitboard_session"
+COOKIE = "habits.session"
+"""Starts with the app ID, because apps in a home screen share one address."""
 CSRF_HEADER = "Habitboard-CSRF"
 MAX_IMPORT_BYTES = 64_000_000
 
@@ -276,7 +277,7 @@ def admin_router(admin: AdminService, auth: Auth, backups: Backups | None) -> AP
     @private.put("/screens/{screen_id}", status_code=204)
     def update_screen(screen_id: int, body: ScreenEdit) -> None:
         """Change a screen. Its address stays the same."""
-        night = body.night.to_night()
+        night = body.night.to_night() if body.night else None
         admin.update_screen(screen_id, body.name, body.default_person_id, body.idle_seconds, night)
 
     @private.delete("/screens/{screen_id}", status_code=204)

@@ -29,9 +29,10 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
     def _forward(self) -> None:
-        if self.path == PREFIX:
+        path, _, query = self.path.partition("?")
+        if path == PREFIX:
             self.send_response(308)
-            self.send_header("Location", f"{PREFIX}/")
+            self.send_header("Location", f"{PREFIX}/?{query}")
             self.end_headers()
             return
         if not self.path.startswith(f"{PREFIX}/"):

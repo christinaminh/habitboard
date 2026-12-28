@@ -1,6 +1,6 @@
 # Serves Habitboard under /habits/, for a Caddyfile site that imports this file. It expects
 # Habitboard on port 8200 of the same computer. See docs/embedding.md.
-redir /habits /habits/ 308
+redir /habits /habits/?{query} 308
 handle_path /habits/* {
 	reverse_proxy 127.0.0.1:8200 {
 		header_up X-Forwarded-Prefix /habits

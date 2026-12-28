@@ -19,7 +19,8 @@ export function isNight({starts_at: starts, ends_at: ends}, moment, timeZone) {
 }
 
 function state(screen, timeZone) {
-  if (!screen || screen.night.mode === 'on' || !isNight(screen.night, new Date(), timeZone)) return '';
+  // Without a night, something else looks after this display.
+  if (!screen?.night || screen.night.mode === 'on' || !isNight(screen.night, new Date(), timeZone)) return '';
   if (waking) return 'waking';
   const awake = performance.now() - lastTouch < screen.idle_seconds * 1000;
   return awake ? 'awake' : screen.night.mode;

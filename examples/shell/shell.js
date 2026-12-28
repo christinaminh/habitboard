@@ -1,8 +1,12 @@
-/** A minimal home screen that follows docs/display-contract.md. ?screen= says which display it is. */
+/**
+ * A minimal home screen that follows docs/display-contract.md. ?screen= says which display it is, and
+ * ?silent shows what the board does until a home screen answers.
+ */
 const app = document.getElementById('app');
 const query = new URLSearchParams(location.search);
 const screenId = query.get('screen') ?? 'living-room';
-const state = {theme: 'light', night: false, visible: true};
+const state = {theme: 'light', night: query.get('night') !== null, visible: true};
+const theme = () => state.night ? 'night' : state.theme;
 const received = window.received = []; // For tests, and for looking around in the console
 
 const send = (type, payload) => app.contentWindow.postMessage(
@@ -11,8 +15,8 @@ const send = (type, payload) => app.contentWindow.postMessage(
 const el = id => document.getElementById(id);
 const actions = {
   'app:ready': () => send('shell:init', {
-    screenId, screenName: screenId, theme: state.theme, nightMode: {active: state.night},
-    locale: 'en-US', timeZone: 'UTC', contract: '1.0', keyboard: query.get('keyboard') === 'on',
+    screenId, screenName: screenId, theme: theme(), visible: state.visible,
+    locale: 'en-US', timeZone: 'UTC', contract: '1.0',
   }),
   'app:badge': ({count, label}) => { el('badge').textContent = count ? label ?? count : ''; },
   'app:busy': ({busy}) => { el('busy').hidden = !busy; },
@@ -21,20 +25,24 @@ const actions = {
 addEventListener('message', ({origin, source, data}) => {
   if (origin !== location.origin || source !== app.contentWindow || data?.protocol !== 'home-display') return;
   received.push(data);
-  // A home screen that never answers shows what the board does by itself.
   if (query.get('silent') === null) actions[data.type]?.(data.payload);
 });
+
+function showTheme() {
+  document.documentElement.dataset.homeTheme = theme();
+  el('night').setAttribute('aria-pressed', state.night);
+}
 
 el('theme').onclick = () => {
   state.theme = state.theme === 'light' ? 'dark' : 'light';
   el('theme').textContent = state.theme === 'light' ? 'Light' : 'Dark';
-  document.documentElement.dataset.homeTheme = state.theme;
-  send('shell:theme', {theme: state.theme});
+  showTheme();
+  send('shell:theme', {theme: theme()});
 };
 el('night').onclick = () => {
   state.night = !state.night;
-  el('night').setAttribute('aria-pressed', state.night);
-  send('shell:night', {active: state.night});
+  showTheme();
+  send('shell:theme', {theme: theme()});
 };
 el('hide').onclick = () => {
   state.visible = !state.visible;
@@ -43,4 +51,5 @@ el('hide').onclick = () => {
   send('shell:visibility', {visible: state.visible});
 };
 
-app.src = `/habits/?${query.get('plain') === null ? 'embedded=1&' : ''}screen=${screenId}`;
+showTheme();
+app.src = `/habits/?embedded=1&screen=${screenId}&theme=${theme()}`;

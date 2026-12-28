@@ -55,3 +55,14 @@ def test_unsafe_hosting_is_refused(tmp_path: Path, text: str) -> None:
 
     with pytest.raises(ConfigError):
         load_config(file, env={})
+
+
+def test_who_manages_displays(tmp_path: Path) -> None:
+    file = tmp_path / "config.yaml"
+    file.write_text("manage_displays: false\nkeyboard_screens: kitchen, hallway,\n", "utf-8")
+
+    hosting = load_config(file, env={}).hosting
+
+    assert not hosting.manage_displays
+    assert hosting.keyboard_screens == {"kitchen", "hallway"}
+    assert load_config(env={}).hosting.keyboard_screens == frozenset()

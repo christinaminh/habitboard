@@ -1,8 +1,9 @@
 /** Which habits have their subtasks folded away. Each device remembers its own. */
 import {h, svg} from './dom.js';
 import {t} from './i18n.js';
+import {keyFor} from './memory.js';
 
-const KEY = 'habitboard-folded';
+const KEY = keyFor('folded');
 
 const read = () => new Set(JSON.parse(localStorage.getItem(KEY) ?? '[]'));
 

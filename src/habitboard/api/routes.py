@@ -46,7 +46,7 @@ def api_router(service: BoardService, live: LiveBoard, auth: Auth) -> APIRouter:
     @router.get("/board", tags=["board"], responses={409: ERRORS[409]})
     def get_board() -> BoardOut:
         """Return everything a screen needs to show today."""
-        return BoardOut.of(service.board())
+        return live.show(service.board())
 
     @router.get(
         "/events",

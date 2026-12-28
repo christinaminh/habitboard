@@ -21,7 +21,8 @@ class Server(uvicorn.Server):
         hosting: Hosting | None = None,
     ) -> None:
         self._backups = backups
-        self._live = LiveBoard(service)
+        hosting = hosting or Hosting()
+        self._live = LiveBoard(service, hosting.manage_displays)
         super().__init__(
             uvicorn.Config(
                 create_app(service, self._live, backups=backups, hosting=hosting),

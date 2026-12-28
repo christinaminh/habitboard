@@ -143,7 +143,7 @@ class ScreenEdit(In):
     name: Name
     default_person_id: int | None = Field(description="Null to show everyone")
     idle_seconds: int = Field(ge=10, le=3600, description="When to return to the default view")
-    night: NightModel
+    night: NightModel | None = Field(default=None, description="Left out to keep it")
 
 
 class SetupIn(In):

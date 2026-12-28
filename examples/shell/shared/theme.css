@@ -1,5 +1,5 @@
 /* An example of the colors a home screen shares with its apps. Every name is optional. */
-:root { --home-font-size-base: 18px; --home-radius: 16px; }
+:root { --home-font-size-base: 24px; --home-radius: 16px; }
 :root[data-home-theme="light"] {
   --home-color-bg: #f1ede6; --home-color-surface: #fffdf9; --home-color-surface-2: #e2dbcf;
   --home-color-text: #2b2620; --home-color-text-muted: #665d50; --home-color-border: #cfc5b5;
@@ -10,3 +10,9 @@
   --home-color-text: #ede6dc; --home-color-text-muted: #b3a794; --home-color-border: #4a4137;
   --home-color-accent: #e0a45c; --home-color-accent-text: #201607;
 }
+:root[data-home-theme="night"] {
+  --home-color-bg: #070504; --home-color-surface: #15100c; --home-color-surface-2: #0c0907;
+  --home-color-text: #b08a66; --home-color-text-muted: #9a7b5f; --home-color-border: #3a2c20;
+  --home-color-accent: #5c3a1c; --home-color-accent-text: #d8b48e;
+}
+@media (max-width: 600px) and (orientation: portrait), (max-height: 600px) { :root { --home-font-size-base: 16px; } }

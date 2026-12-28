@@ -9,6 +9,7 @@ import {isHeld, whenFree} from './drag.js';
 import * as swipe from './swipe.js';
 import {takeOver, unarchive} from './archive.js';
 import {connect} from './live.js';
+import {keyFor} from './memory.js';
 import * as night from './night.js';
 import {adminAddress, boardAddress, isFrontPage, slugInAddress} from './place.js';
 import {connectShell, isTyping, onShell, sendBadge, shell} from './shell.js';
@@ -17,7 +18,7 @@ import {arrange, partsOf} from './subtasks.js';
 import * as views from './views.js';
 
 const CATCH_UP_MS = 1500;
-const SCREEN_KEY = 'habitboard-screen';
+const SCREEN_KEY = keyFor('screen');
 const NO_SCREEN = '-';
 const TOAST_MS = 6000;
 const DOUBLE_TAP_MS = 400;
@@ -124,7 +125,7 @@ function receive(next) {
     latest = next;
     showLatest();
     // This screen was waiting for the setup, and its address says which one it is.
-    if (isNewHousehold && slug && !screen()) actions.addScreen(screenName(slug), null);
+    if (isNewHousehold && slug && !screen() && !shell.isEmbedded) actions.addScreen(screenName(slug), null);
   }
 }
 

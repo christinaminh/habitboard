@@ -23,7 +23,7 @@
   --home-color-surface: #15100c;
   --home-color-surface-2: #0c0907;
   --home-color-text: #b08a66;
-  --home-color-text-muted: #7d624a;
+  --home-color-text-muted: #9a7b5f;
   --home-color-accent: #5c3a1c;
   --home-color-accent-text: #d0ac86;
   --home-color-warning: #8a6230;
@@ -41,15 +41,37 @@
   --missed: var(--home-color-danger);
   --person: var(--home-color-accent);
   --on-person: var(--home-color-accent-text);
+  --alarm: var(--missed); /* For words. The marks have their own color. */
+  /* Sizes that a home screen needs, see below */
+  --least: 0px;
+  --touch: 0px;
   /* Big enough to read from a step away on a wall screen, normal size on a phone. */
   font-size: clamp(var(--home-font-size-base), 3.1vmin, 25px);
 }
+/* Inside a home screen: words of 22 px and targets of 64 px on a 7" display, less on a phone. */
+:root:has(#home-theme) {
+  --least: max(.92rem, 16px);
+  --touch: clamp(48px, 2.67rem, 64px);
+  --alarm: var(--ink); /* Its warning colors are not made for words. */
+}
+[style*="--own"] {
+  --person: var(--own); --on-person: var(--on-own);
+}
+:root, [style*="--own"] { --person-ink: light-dark(var(--person), color-mix(in srgb, var(--person) 60%, white)); }
 :root[data-home-theme="light"] { color-scheme: light; }
 :root:is([data-home-theme="dark"], [data-home-theme="night"]) { color-scheme: dark; }
-/* People's own colors would shine in a dark room. */
+/* People's own colors would shine in a dark room. Equally dark ones keep the words on them readable. */
+[data-home-theme="night"] [style*="--own"] {
+  --person: color-mix(in srgb, var(--own) 35%, #070504);
+  --person: oklch(from var(--own) .37 min(c, .1) h);
+  --on-person: #d8b48e;
+  --person-ink: var(--ink);
+  --person-ink: oklch(from var(--own) .64 min(c, .1) h);
+}
 [data-home-theme="night"] :is(
-  .mark, .ring-box .ring, .avatar, .views .chip[aria-current], .day, .square, .item-icon, .habit-icon, .time-mark, .streak-name .flame
+  .avatar:not(.initial), .item-icon, .habit-icon, .grid-name > :first-child, .time-mark, .flame, .icons button, .swatch
 ) { opacity: .5; }
+[data-home-theme="night"] .is-finished .habit-text { opacity: 1; }
 [data-home-theme="night"] * { transition: none !important; animation: none !important; }
 [data-away] * { animation-play-state: paused !important; }
 
@@ -59,7 +81,8 @@
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 :focus-visible { outline: .2rem solid var(--ink); outline-offset: .15rem; }
 .chip:disabled { opacity: .35; }
-.muted { color: var(--muted); }
+.muted, ::placeholder { color: var(--muted); }
+::placeholder { opacity: 1; }
 
 .avatar {
   display: grid; place-content: center; flex: none;
@@ -71,7 +94,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .chips { display: flex; flex-wrap: wrap; gap: .6rem; }
 .chip, .primary {
-  min-height: 3.2rem; padding: .5rem 1.1rem; border-radius: .9rem;
+  min-width: var(--touch); min-height: 3.2rem; padding: .5rem 1.1rem; border-radius: .9rem;
   background: var(--card); font-weight: 600;
 }
 .chip[aria-pressed="true"] { box-shadow: inset 0 0 0 .18rem var(--ink); }
@@ -95,7 +118,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 .drop-marker span {
   position: absolute; left: 0; bottom: .1rem; padding: .25rem .7rem; border-radius: 1rem 1rem 1rem 0;
-  background: inherit; color: var(--on-person); font-size: .9rem; font-weight: 700; white-space: nowrap;
+  background: inherit; color: var(--on-person); font-size: max(.9rem, var(--least)); font-weight: 700; white-space: nowrap;
 }
 /* Above the dragged item, so it stays readable */
 .drop-parent { position: relative; z-index: 6; outline: .2rem solid var(--person); outline-offset: -.1rem; }
@@ -118,5 +141,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 #keyboard .emojis button { min-height: 3.1rem; max-width: none; background: none; font-size: 1.7rem; }
 #keyboard button:active, #keyboard button[aria-pressed="true"] { background: var(--person); color: var(--on-person); }
+
+/* Ten keys side by side need most of the width. */
+:root:has(#home-theme) #keyboard { padding-inline: .2rem; }
+:root:has(#home-theme) #keyboard > div:not(.emojis) { gap: .2rem; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
