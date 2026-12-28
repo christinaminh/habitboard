@@ -1,5 +1,6 @@
 /** Add, change, reorder and archive habits. */
 import * as api from '../api.js';
+import {shell} from '../shell.js';
 import {archive, passOn, unarchive} from '../archive.js';
 import {h} from '../dom.js';
 import {formatDay, t} from '../i18n.js';
@@ -142,7 +143,8 @@ async function editor(app, habit, allHabits, board) {
   const showStudy = () => {
     const study = studies.find(item => item.topic === (topic.value || found));
     finding.replaceChildren(...study ? [t(`why_${study.topic}`), ' ',
-      h('a', {href: study.url, target: '_blank', rel: 'noreferrer'}, study.source)] : [t('no_study')]);
+      shell.isEmbedded // A link would lead out of the home screen, with no way back.
+        ? study.source : h('a', {href: study.url, target: '_blank', rel: 'noreferrer'}, study.source)] : [t('no_study')]);
   };
   const findStudy = async () => {
     try {

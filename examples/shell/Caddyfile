@@ -1,0 +1,13 @@
+# A minimal home screen for trying out embedded mode. Run it in this folder: caddy run
+{
+	admin off
+	auto_https off
+}
+
+:8000 {
+	import ../../deploy/caddy/*.caddy
+	handle {
+		root * .
+		file_server
+	}
+}

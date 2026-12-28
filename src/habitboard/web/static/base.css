@@ -1,17 +1,57 @@
 /* Colors and controls shared by the board and the admin page. */
+
+/* The names a home screen may set, with values for a board of its own. :where() lets its own win. */
+:where(:root) {
+  --home-font-family: system-ui, sans-serif;
+  --home-font-size-base: 16px;
+  --home-radius: 1rem;
+  --home-space: .45rem;
+  --home-color-bg: light-dark(#e6ebf0, #10161d);
+  --home-color-surface: light-dark(#fff, #1b242e);
+  --home-color-surface-2: light-dark(#c9d2db, #0b1016);
+  --home-color-text: light-dark(#17222e, #e8edf2);
+  --home-color-text-muted: light-dark(#51606f, #a3b1bf);
+  --home-color-accent: #1f4e79;
+  --home-color-accent-text: #fff;
+  --home-color-success: light-dark(#1b6e3c, #7fd3a0);
+  --home-color-warning: light-dark(#a86400, #f2b84b);
+  --home-color-danger: light-dark(#b3261e, #ff9d94);
+  --home-color-border: light-dark(#c3ccd6, #3a4755);
+}
+:where(:root[data-home-theme="night"]) {
+  --home-color-bg: #070504;
+  --home-color-surface: #15100c;
+  --home-color-surface-2: #0c0907;
+  --home-color-text: #b08a66;
+  --home-color-text-muted: #7d624a;
+  --home-color-accent: #5c3a1c;
+  --home-color-accent-text: #d0ac86;
+  --home-color-warning: #8a6230;
+  --home-color-danger: #a5563f;
+  --home-color-border: #3a2c20;
+}
+
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#e6ebf0, #10161d);
-  --card: light-dark(#fff, #1b242e);
-  --ink: light-dark(#17222e, #e8edf2);
-  --muted: light-dark(#51606f, #a3b1bf);
-  --line: light-dark(#c3ccd6, #3a4755);
-  --missed: light-dark(#b3261e, #ff9d94);
-  --person: #1f4e79;
-  --on-person: #fff;
+  --bg: var(--home-color-bg);
+  --card: var(--home-color-surface);
+  --ink: var(--home-color-text);
+  --muted: var(--home-color-text-muted);
+  --line: var(--home-color-border);
+  --missed: var(--home-color-danger);
+  --person: var(--home-color-accent);
+  --on-person: var(--home-color-accent-text);
   /* Big enough to read from a step away on a wall screen, normal size on a phone. */
-  font-size: clamp(16px, 3.1vmin, 25px);
+  font-size: clamp(var(--home-font-size-base), 3.1vmin, 25px);
 }
+:root[data-home-theme="light"] { color-scheme: light; }
+:root:is([data-home-theme="dark"], [data-home-theme="night"]) { color-scheme: dark; }
+/* People's own colors would shine in a dark room. */
+[data-home-theme="night"] :is(
+  .mark, .ring-box .ring, .avatar, .views .chip[aria-current], .day, .square, .item-icon, .habit-icon, .time-mark, .streak-name .flame
+) { opacity: .5; }
+[data-home-theme="night"] * { transition: none !important; animation: none !important; }
+[data-away] * { animation-play-state: paused !important; }
 
 [hidden] { display: none !important; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -42,7 +82,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .time-mark {
   width: .95rem; height: .95rem; margin-left: .4rem; vertical-align: -.1rem;
   fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round;
-  color: light-dark(#a86400, #f2b84b);
+  color: var(--home-color-warning);
 }
 .time-mark:is(.evening, .night) { color: light-dark(#5b5fa8, #a9aef2); }
 .is-done .time-mark { color: inherit; }
@@ -64,7 +104,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 #keyboard {
   position: fixed; inset: auto 0 0; z-index: 50; display: grid; gap: .35rem;
   padding: .6rem .4rem max(.6rem, env(safe-area-inset-bottom));
-  background: light-dark(#c9d2db, #0b1016); border-top: .08rem solid var(--line);
+  background: var(--home-color-surface-2); border-top: .08rem solid var(--line);
   user-select: none; -webkit-user-select: none; touch-action: none;
 }
 #keyboard > div { display: flex; justify-content: center; gap: .3rem; max-width: 46rem; width: 100%; margin: 0 auto; }

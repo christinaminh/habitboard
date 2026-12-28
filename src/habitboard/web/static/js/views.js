@@ -4,6 +4,8 @@ import {draggable} from './drag.js';
 import {flame, flameLevel} from './flames.js';
 import {foldButton, unfolded} from './folds.js';
 import {countParts, nesting} from './subtasks.js';
+import {adminAddress, BASE} from './place.js';
+import {shell} from './shell.js';
 import {editButton, isOpen as isSlidOpen, swipeable} from './swipe.js';
 import {formatDay, formatTime, t} from './i18n.js';
 
@@ -13,7 +15,7 @@ export function avatar(person) {
   const {kind, value} = person.avatar;
   if (kind === 'image') {
     return h('span', {class: 'avatar image', style: colors(person.color), 'aria-hidden': 'true'},
-      h('img', {src: `/avatars/${value}.png`, alt: ''}));
+      h('img', {src: `${BASE}/avatars/${value}.png`, alt: ''}));
   }
   const text = kind === 'emoji' ? value : [...person.name][0]?.toUpperCase() ?? '?';
   return h('span', {class: `avatar ${kind}`, style: colors(person.color), 'aria-hidden': 'true'}, text);
@@ -58,7 +60,7 @@ export function overview(board, screen, actions) {
     }, `+ ${t('add_habit')}`),
     rows.length ? h('p', {class: 'muted hint'}, t('row_hint')) : null,
     suggestion(board, actions),
-    h('button', {class: 'plain', 'data-key': 'change-screen', onclick: actions.chooseScreen},
+    shell.isEmbedded ? null : h('button', {class: 'plain', 'data-key': 'change-screen', onclick: actions.chooseScreen},
       screen ? t('this_screen', {name: screen.name}) : t('no_screen')),
     h('a', {class: 'plain', href: adminAddress()}, t('settings')),
   ];
@@ -293,16 +295,11 @@ export function personView(board, person, actions) {
   ];
 }
 
-/** The settings, which lead back to this board. */
-export function adminAddress(page = '') {
-  return `/admin?from=${encodeURIComponent(location.pathname)}${page}`;
-}
-
 export function welcome(address) {
   return [h('div', {class: 'message welcome'}, h('h2', {}, t('setup_title')), h('p', {}, t('setup_text')),
     h('a', {class: 'primary button', href: adminAddress()}, t('setup_here')),
     h('div', {class: 'other-device'}, h('p', {}, t('setup_phone')),
-      h('img', {src: '/api/v1/setup/qr.svg', alt: t('setup_code')}), h('p', {class: 'muted'}, address)))];
+      h('img', {src: `${BASE}/api/v1/setup/qr.svg`, alt: t('setup_code')}), h('p', {class: 'muted'}, address)))];
 }
 
 export function message(title, text) {

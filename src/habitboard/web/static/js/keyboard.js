@@ -5,6 +5,7 @@
 import {h} from './dom.js';
 import {emojiGroups} from './emojis.js';
 import {t} from './i18n.js';
+import {onShell, shell} from './shell.js';
 
 const KEY = 'habitboard-keyboard';
 const REPEAT_AFTER_MS = 450;
@@ -179,13 +180,22 @@ function leave() {
 
 const removed = new MutationObserver(() => { if (field && !field.isConnected) leave(); });
 
-const asked = new URLSearchParams(location.search).get('keyboard');
+const address = new URL(location.href);
+const asked = address.searchParams.get('keyboard');
 if (asked) {
   localStorage.setItem(KEY, asked);
-  history.replaceState(null, '', location.pathname + location.hash);
+  address.searchParams.delete('keyboard');
+  history.replaceState(null, '', address);
 }
-if (localStorage.getItem(KEY) === 'on') {
-  addEventListener('focusin', event => { if (event.target.matches(TYPED)) open(event.target); });
+
+/** A home screen knows best whether its display has a keyboard. */
+const isWanted = () => shell.keyboard ?? localStorage.getItem(KEY) === 'on';
+let isReady = false;
+
+function start() {
+  if (isReady || !isWanted()) return;
+  isReady = true;
+  addEventListener('focusin', event => { if (isWanted() && event.target.matches(TYPED)) open(event.target); });
   addEventListener('focusout', event => { if (event.target === field) leave(); });
   for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => clearInterval(repeat));
   // The small clock button is hard to hit with a finger.
@@ -193,3 +203,6 @@ if (localStorage.getItem(KEY) === 'on') {
     if (event.target.matches('input[type="time"]')) event.target.showPicker();
   });
 }
+
+start();
+onShell(start);

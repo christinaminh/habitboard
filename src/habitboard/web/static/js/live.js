@@ -1,5 +1,7 @@
 /** Keeps a connection to the server open, and notices when it goes quiet. */
 
+import {BASE} from './place.js';
+
 const SILENCE_MS = 25_000; // The server sends something at least every 10 seconds.
 const RETRY_MS = 2000;
 
@@ -26,7 +28,7 @@ export function connect({onBoard, onStatus}) {
   function open() {
     clearTimeout(retry);
     source?.close();
-    source = new EventSource('/api/v1/events');
+    source = new EventSource(`${BASE}/api/v1/events`);
     clearTimeout(silence);
     silence = setTimeout(lost, SILENCE_MS);
     source.addEventListener('hello', event => {

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en" data-home-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Example home screen</title>
+  <link rel="stylesheet" href="/shared/theme.css">
+  <link rel="stylesheet" href="shell.css">
+  <script type="module" src="shell.js"></script>
+</head>
+<body>
+  <iframe id="app" title="Habitboard"></iframe>
+  <nav>
+    <button id="theme">Light</button>
+    <button id="night" aria-pressed="false">Night</button>
+    <button id="hide" aria-pressed="false">Hide</button>
+    <span id="badge"></span>
+    <span id="busy" hidden>Busy</span>
+  </nav>
+</body>
+</html>

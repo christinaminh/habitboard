@@ -1,0 +1,12 @@
+/* An example of the colors a home screen shares with its apps. Every name is optional. */
+:root { --home-font-size-base: 18px; --home-radius: 16px; }
+:root[data-home-theme="light"] {
+  --home-color-bg: #f1ede6; --home-color-surface: #fffdf9; --home-color-surface-2: #e2dbcf;
+  --home-color-text: #2b2620; --home-color-text-muted: #665d50; --home-color-border: #cfc5b5;
+  --home-color-accent: #7a4b12; --home-color-accent-text: #fff;
+}
+:root[data-home-theme="dark"] {
+  --home-color-bg: #191613; --home-color-surface: #27221d; --home-color-surface-2: #100e0c;
+  --home-color-text: #ede6dc; --home-color-text-muted: #b3a794; --home-color-border: #4a4137;
+  --home-color-accent: #e0a45c; --home-color-accent-text: #201607;
+}

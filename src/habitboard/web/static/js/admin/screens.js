@@ -1,4 +1,5 @@
 /** Change or remove the screens around the house. New ones are added on the device itself. */
+import {boardAddress} from '../place.js';
 import * as api from '../api.js';
 import {h} from '../dom.js';
 import {t} from '../i18n.js';
@@ -58,7 +59,7 @@ function editor(app, screen, board) {
       value => { mode = value; hours.hidden = value === 'on'; })),
     hours,
     h('p', {class: 'muted'}, t('screen_address'), ' ',
-      h('span', {class: 'address'}, `${location.origin}/screen/${screen.slug}`)),
+      h('span', {class: 'address'}, `${location.origin}${boardAddress(screen.slug)}`)),
     h('div', {class: 'actions'},
       h('button', {type: 'button', class: 'secondary', onclick: () => app.go('screens')}, t('cancel')),
       submit(t('save')))),

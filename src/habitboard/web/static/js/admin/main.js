@@ -3,6 +3,8 @@ import * as api from '../api.js';
 import '../keyboard.js';
 import {h} from '../dom.js';
 import {loadStrings, setLocale, t} from '../i18n.js';
+import {cameFrom} from '../place.js';
+import {connectShell, isTyping, shell} from '../shell.js';
 import {field, form, submit} from './forms.js';
 import * as habits from './habits.js';
 import * as people from './people.js';
@@ -23,9 +25,8 @@ let noticeTimer;
 let shown = 0;
 let hasChanges = () => false;
 
-/** The board to go back to. Only a local path, so a link here cannot lead elsewhere. */
 const from = new URLSearchParams(location.search).get('from') ?? '';
-const board = /^\/(screen\/[\w%-]+)?$/.test(from) ? from : '/';
+const board = cameFrom();
 
 /** Whether the board opened one habit to edit, rather than the settings. */
 let isFromRow = Boolean(from) && /^#habits\/(\d+|new)$/.test(location.hash);
@@ -160,7 +161,10 @@ nav.addEventListener('click', event => {
   event.preventDefault();
   askToSave(link.href);
 });
-addEventListener('beforeunload', event => { if (hasChanges()) event.preventDefault(); });
+addEventListener('beforeunload', event => {
+  if (hasChanges() && !shell.isEmbedded) event.preventDefault(); // A home screen waits while this is busy.
+});
+connectShell(() => hasChanges() || isTyping());
 
 await loadStrings();
 document.title = t('admin_title');

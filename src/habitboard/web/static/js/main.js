@@ -10,6 +10,8 @@ import * as swipe from './swipe.js';
 import {takeOver, unarchive} from './archive.js';
 import {connect} from './live.js';
 import * as night from './night.js';
+import {adminAddress, boardAddress, isFrontPage, slugInAddress} from './place.js';
+import {connectShell, isTyping, onShell, sendBadge, shell} from './shell.js';
 import {setFolded} from './folds.js';
 import {arrange, partsOf} from './subtasks.js';
 import * as views from './views.js';
@@ -24,7 +26,7 @@ const OFFLINE_NOTICE_MS = 3000; // A restarting server is back sooner than this.
 const RETURNS = ['pick_up', 'small_step', 'rethink'];
 
 const el = id => document.getElementById(id);
-const slug = location.pathname.match(/^\/screen\/([^/]+)$/)?.[1] ?? null;
+let slug = slugInAddress;
 let board = null;
 let latest = null; // The newest board from the server, not yet shown if a tap is being saved
 let needed = 0; // The first revision that includes everything this screen has saved
@@ -52,8 +54,8 @@ function selected() {
 }
 
 function render() {
-  isStale = isHeld() || swipe.isSliding();
-  if (isStale) return; // Letting go draws the page again.
+  isStale = isHeld() || swipe.isSliding() || !shell.visible;
+  if (isStale) return; // Letting go, or being shown again, draws the page.
   const focused = document.activeElement?.dataset?.key;
   if (!board) {
     el('main').replaceChildren(...needsSetup ? views.welcome(address) : views.message(t('loading'), ''));
@@ -107,6 +109,8 @@ function showLatest() {
   choosing = needsChooser();
   render();
   tick();
+  const left = board.people.reduce((sum, person) => sum + person.due_today - person.done_today, 0);
+  sendBadge(left, t('habits_left', {count: left}));
 }
 
 function receive(next) {
@@ -279,7 +283,7 @@ const actions = {
   /** Use a screen on this device, or none for a phone. */
   useScreen(name) {
     localStorage.setItem(SCREEN_KEY, name ?? NO_SCREEN);
-    location.assign(name ? `/screen/${name}` : '/');
+    location.assign(boardAddress(name));
   },
 
   async addScreen(name, personId) {
@@ -320,7 +324,7 @@ const actions = {
   async openEditor(page) {
     try {
       await api.session(); // Without the server, a wall screen would be stuck on an error page.
-      location.assign(views.adminAddress(`#habits/${page}`));
+      location.assign(adminAddress(`#habits/${page}`));
     } catch {
       toast(t('error_load'));
     }
@@ -374,14 +378,15 @@ function hideToast() {
 }
 
 function tick() {
-  if (!board) return;
+  if (!board || !shell.visible) return;
   const {time_zone: timeZone} = board.household;
   el('clock').textContent = formatTime(new Date(), timeZone);
-  night.update(screen(), timeZone);
+  if (!shell.isEmbedded) night.update(screen(), timeZone);
 }
 
 /** A new device picks which screen it is. Unknown addresses do too. */
 function needsChooser() {
+  if (shell.isEmbedded) return false; // The home screen says which screen this is.
   if (choosing) return true;
   return slug ? !screen() : localStorage.getItem(SCREEN_KEY) === null;
 }
@@ -392,7 +397,7 @@ function restartIdleTimer() {
   if (!screen()) return;
   idleTimer = setTimeout(() => {
     document.querySelector('dialog')?.close();
-    if (location.hash) globalThis.history.replaceState(null, '', location.pathname);
+    if (location.hash) globalThis.history.replaceState(null, '', location.pathname + location.search);
     el('main').scrollTop = 0;
     history.close();
     swipe.close();
@@ -406,11 +411,19 @@ function restartIdleTimer() {
 }
 
 const remembered = localStorage.getItem(SCREEN_KEY);
-if (!slug && location.pathname === '/' && remembered && remembered !== NO_SCREEN) {
-  location.replace(`/screen/${remembered}${location.hash}`);
+if (isFrontPage && !shell.isEmbedded && remembered && remembered !== NO_SCREEN) {
+  location.replace(`${boardAddress(remembered)}${location.hash}`);
 }
 for (const wait of [whenFree, swipe.whenStill]) wait(() => { if (isStale) render(); });
+onShell(() => {
+  slug = shell.screenId ?? slug;
+  if (!board) return;
+  choosing = needsChooser();
+  render();
+  tick();
+});
 await loadStrings();
+connectShell(() => isHeld() || swipe.isSliding() || isTyping());
 // Someone logged in may also change days older than a week.
 api.session().then(session => {
   loggedIn = session.logged_in;

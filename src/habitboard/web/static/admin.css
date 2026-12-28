@@ -1,6 +1,6 @@
 body {
   margin: 0; background: var(--bg); color: var(--ink);
-  font: 1rem/1.4 system-ui, sans-serif;
+  font: 1rem/1.4 var(--home-font-family);
 }
 #main { max-width: 38rem; margin: 0 auto; padding: 1rem 1rem 6rem; }
 h1 { margin: .4rem 0 .8rem; font-size: 1.6rem; line-height: 1.2; }

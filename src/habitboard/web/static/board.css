@@ -6,7 +6,7 @@ body {
   grid-template-areas: "header" "offline" "main" "people";
   background: var(--bg);
   color: var(--ink);
-  font: 1rem/1.35 system-ui, sans-serif;
+  font: 1rem/1.35 var(--home-font-family);
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
@@ -32,7 +32,7 @@ h1 small { margin-left: .5rem; font-size: 1.1rem; font-weight: 400; color: var(-
 h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 
 .habits {
-  display: grid; gap: .45rem;
+  display: grid; gap: var(--home-space);
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
 }
 
@@ -82,7 +82,7 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 .pencil { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; }
 .add {
   display: block; width: 100%; max-width: 52rem; min-height: 3rem; margin: .5rem auto 0;
-  border: .12rem dashed var(--line); border-radius: 1rem; color: var(--muted); font-weight: 600;
+  border: .12rem dashed var(--line); border-radius: var(--home-radius); color: var(--muted); font-weight: 600;
 }
 .cells {
   flex: 0 1 auto; display: grid; max-width: 100%;
@@ -92,7 +92,7 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
   position: sticky; top: -.4rem; z-index: 1; padding-top: .4rem; padding-bottom: .1rem;
   background: var(--bg);
 }
-.board-habit { min-height: 3.15rem; margin-bottom: .3rem; border-radius: 1rem; background: var(--card); }
+.board-habit { min-height: 3.15rem; margin-bottom: .3rem; border-radius: var(--home-radius); background: var(--card); }
 .board-habit[data-parent] { min-height: 2.65rem; margin-left: 1.9rem; }
 .board-habit[data-parent] .habit-icon { font-size: 1.3rem; }
 .board-habit[data-parent] .habit-text strong { font-size: 1.02rem; font-weight: 600; }
@@ -113,7 +113,7 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 .is-finished .habit-text { opacity: .7; }
 .encouragement { display: block; font-size: .85rem; font-style: italic; }
 .board-name:has(.reason) { padding-block: .5rem; }
-.reason { display: block; margin-top: .15rem; font-size: .8rem; color: var(--muted); }
+.reason { display: block; margin-top: .15rem; font-size: .82rem; color: var(--muted); }
 .just-done { animation: just-done .6s ease-out both; }
 @keyframes just-done { 0% { transform: scale(.6); } 45% { transform: scale(1.2); } 100% { transform: none; } }
 
@@ -158,7 +158,7 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 :root[data-night]:not([data-night=""]) :is(.flame *, .burn) { animation: none; }
 
 .suggestion {
-  max-width: 52rem; margin: 1rem auto; padding: .9rem 1rem; border-radius: 1rem;
+  max-width: 52rem; margin: 1rem auto; padding: .9rem 1rem; border-radius: var(--home-radius);
   border: .1rem dashed var(--line);
 }
 .suggestion p { margin: 0 0 .7rem; }
@@ -179,7 +179,7 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 .habit[data-parent] .habit-main { min-height: 3.1rem; padding-block: .2rem; }
 .habit[data-parent] .habit-icon { font-size: 1.3rem; }
 .habit {
-  display: flex; border-radius: 1rem; background: var(--card);
+  display: flex; border-radius: var(--home-radius); background: var(--card);
   transition: background-color .2s, translate .18s ease-out;
 }
 .habit-main {
@@ -224,7 +224,7 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 .day {
   display: grid; place-content: center; flex: none; width: 1.45rem; min-width: 0; aspect-ratio: 1;
   border-radius: 50%;
-  font-size: .75rem; font-style: normal; font-weight: 600; line-height: 1;
+  font-size: .82rem; font-style: normal; font-weight: 600; line-height: 1;
 }
 .day.done { background: var(--person); color: var(--on-person); }
 .day.missed {
@@ -253,7 +253,7 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 .day.not_due:disabled { opacity: .5; }
 
 /* A row for each habit, a column for each day */
-.grid { padding: .5rem .7rem; border-radius: 1rem; background: var(--card); }
+.grid { padding: .5rem .7rem; border-radius: var(--home-radius); background: var(--card); }
 .grid-row { display: grid; align-items: center; border-top: .06rem solid var(--line); }
 .grid-top { border-top: 0; }
 .grid-name { display: flex; align-items: center; gap: .5rem; min-width: 0; color: inherit; text-decoration: none; line-height: 1.15; }
@@ -261,7 +261,7 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 .grid-name > :last-child { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .is-part .grid-name { padding-left: 1.2rem; }
 .is-part .grid-name > :last-child { font-weight: 400; }
-.grid-head { display: grid; justify-items: center; font-size: .8rem; color: var(--muted); }
+.grid-head { display: grid; justify-items: center; font-size: .82rem; color: var(--muted); }
 .grid-head.today { color: light-dark(var(--person), color-mix(in srgb, var(--person) 60%, white)); }
 .week-grid .grid-row { grid-template-columns: minmax(0, 1fr) repeat(7, minmax(0, 2.6rem)); min-height: 2.6rem; }
 .week-grid .grid-name { min-height: 2.6rem; }
@@ -286,12 +286,12 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 .month-grid .grid-name { font-size: .9rem; }
 .squares { display: grid; grid-template-columns: repeat(var(--days), minmax(0, 1fr)); gap: .1rem; align-items: center; padding: 0; }
 button.squares { min-height: 2.4rem; }
-.squares .grid-head { min-width: 0; overflow: visible; font-size: .75rem; }
+.squares .grid-head { min-width: 0; overflow: visible; font-size: .82rem; }
 .square { height: 1.3rem; border: .08rem solid var(--muted); border-radius: .15rem; }
 .square.missed { border-color: var(--missed); }
 .square.part { border-color: var(--person); background: color-mix(in srgb, var(--person) 40%, transparent); }
 .square.not_due { visibility: hidden; }
-.month { padding: .7rem .4rem; border-radius: 1rem; background: var(--card); }
+.month { padding: .7rem .4rem; border-radius: var(--home-radius); background: var(--card); }
 
 dialog {
   width: min(24rem, calc(100vw - 2rem)); padding: 1.2rem; border: 0; border-radius: 1.2rem;
@@ -407,6 +407,8 @@ dialog .chips { justify-content: center; margin-top: 1rem; }
 
 /* Night. The cover never hides a dimmed board, and takes the touch that wakes a dark one. */
 #night { position: fixed; inset: 0; z-index: 100; background: #000; opacity: 0; pointer-events: none; transition: opacity .6s; }
+
+/* These are for the board's own night. A home screen sends a theme instead. */
 :root:is([data-night="dim"], [data-night="off"], [data-night="waking"], [data-night="awake"]) {
   color-scheme: dark;
   --bg: #05080b;

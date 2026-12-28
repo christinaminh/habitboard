@@ -1,0 +1,13 @@
+/* The bar takes 72px at the bottom, or on the left in landscape. */
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { display: grid; grid-template: 1fr 72px / 1fr; font: 18px system-ui, sans-serif; background: #222; color: #fff; }
+iframe { width: 100%; height: 100%; border: 0; }
+iframe.hidden { visibility: hidden; }
+nav { display: flex; align-items: center; gap: 8px; padding: 8px; overflow: hidden; }
+button { min-width: 56px; min-height: 56px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; }
+button[aria-pressed="true"] { background: #e0a45c; }
+#badge, #busy { font-size: 14px; }
+@media (orientation: landscape) {
+  body { grid-template: 1fr / 72px 1fr; }
+  nav { grid-area: 1 / 1; flex-direction: column; }
+}

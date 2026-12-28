@@ -69,6 +69,7 @@
   "target_count": "{target} {unit}",
   "target_week": {"one": "Once a week", "other": "{count} times a week"},
   "progress": "{done} of {due} done",
+  "habits_left": {"one": "{count} habit left today", "other": "{count} habits left today"},
   "all_done": "All done for today",
   "nothing_due": "Nothing due today",
   "no_habits": "No habits yet",

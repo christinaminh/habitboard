@@ -1,3 +1,5 @@
+import {BASE} from './place.js';
+
 const TIMEOUT_MS = 8000;
 
 export class ApiError extends Error {
@@ -16,7 +18,7 @@ export function setCsrf(token) {
 
 async function request(path, options = {}, timeout = TIMEOUT_MS) {
   if (csrf) options = {...options, headers: {...options.headers, 'Habitboard-CSRF': csrf}};
-  const response = await fetch(`/api/v1${path}`, {
+  const response = await fetch(`${BASE}/api/v1${path}`, {
     ...options, signal: AbortSignal.timeout(timeout),
   });
   const body = await response.json().catch(() => ({}));

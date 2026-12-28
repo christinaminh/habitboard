@@ -1,4 +1,5 @@
 /** Household details and the admin password. */
+import {BASE} from '../place.js';
 import * as api from '../api.js';
 import {h} from '../dom.js';
 import {formatMoment, t} from '../i18n.js';
@@ -96,7 +97,7 @@ function yourData(app) {
   }
   return [
     h('p', {class: 'muted'}, t('export_hint')),
-    h('a', {class: 'secondary button', href: '/api/v1/admin/export', download: ''}, t('export')),
+    h('a', {class: 'secondary button', href: `${BASE}/api/v1/admin/export`, download: ''}, t('export')),
     field(t('import'), file, t('import_hint')), ask,
   ];
 }

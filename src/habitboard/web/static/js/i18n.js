@@ -1,9 +1,11 @@
+import {BASE} from './place.js';
+
 let strings = {};
 let locale = 'en-US';
 let plurals = new Intl.PluralRules('en-US');
 
 export async function loadStrings() {
-  const response = await fetch('/static/i18n/en.json');
+  const response = await fetch(`${BASE}/static/i18n/en.json`);
   strings = await response.json();
 }
 
