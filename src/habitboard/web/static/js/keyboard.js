@@ -3,6 +3,7 @@
  * ?keyboard=on, which this device remembers. Phones and tablets have their own.
  */
 import {h} from './dom.js';
+import {emojiGroups} from './emojis.js';
 import {t} from './i18n.js';
 
 const KEY = 'habitboard-keyboard';
@@ -16,9 +17,13 @@ const PAGES = {
   accents: ['àáâäãåæçèé', 'êëìíîïñòóô', 'öõøœßùúûüÿ'],
 };
 
-const box = h('div', {id: 'keyboard', role: 'group', hidden: true});
+const box = h('div', {
+  id: 'keyboard', role: 'group', hidden: true,
+  onpointerdown: event => event.preventDefault(), // Missing a key keeps the focus where the text goes.
+});
 let field = null;
 let page = 'letters';
+let emojiGroup = 0;
 let shift = false;
 let changed = false;
 let isPassword = false;
@@ -27,6 +32,8 @@ let hiding;
 
 const fields = () => [...(field.closest('form')?.querySelectorAll(TYPED) ?? [])]
   .filter(item => item.offsetParent);
+
+const characters = new Intl.Segmenter();
 
 /** Put text at the cursor, or delete what is before it when there is no text. */
 function edit(text) {
@@ -37,7 +44,9 @@ function edit(text) {
     if (maxLength >= 0 && value.length - (end - start) + text.length > maxLength) return;
     field.setRangeText(text, start, end, 'end');
   } else {
-    const before = start === end ? [...value.slice(0, start)].at(-1)?.length ?? 0 : 0;
+    // What looks like one character can be several, above all in emojis.
+    const typed = [...characters.segment(value.slice(0, start))];
+    const before = start === end ? typed.at(-1)?.segment.length ?? 0 : 0;
     field.setRangeText('', start - before, end, 'end');
   }
   changed = true;
@@ -69,9 +78,49 @@ function key(label, action, {name, wide = 1, repeats = false, pressed} = {}) {
   }, label);
 }
 
-const turnTo = next => () => { page = next; draw(); };
+const turnTo = next => () => {
+  if (page === 'emojis') shift = wantsCapital();
+  page = next;
+  draw();
+  field.scrollIntoView({block: 'center'});
+};
+
+/** A field for an icon holds one emoji, so another one takes its place. */
+function typeEmoji(emoji) {
+  if (isForIcon()) field.select();
+  edit(emoji);
+}
+
+const isForIcon = () => field.matches('[data-emoji]');
+
+/** Emojis in groups. They act when the finger leaves, because the list can be scrolled. */
+function drawEmojis() {
+  const groups = emojiGroups();
+  return [
+    h('div', {}, ...groups.map(([name, [first]], index) => key(first, () => { emojiGroup = index; draw(); },
+      {name, pressed: String(index === emojiGroup)}))),
+    h('div', {class: 'emojis', tabindex: -1}, ...groups[emojiGroup][1].map(emoji => h('button', {
+      type: 'button', tabindex: -1, onclick: () => typeEmoji(emoji),
+    }, emoji))),
+    h('div', {},
+      key('abc', turnTo('letters'), {wide: 1.5}),
+      isForIcon() ? null : key(t('key_space'), () => edit(' '), {wide: 3}),
+      key('⌫', () => edit(''), {name: t('key_delete'), wide: 1.5, repeats: true}),
+      doneKey()),
+  ];
+}
+
+function doneKey() {
+  const next = fields()[fields().indexOf(field) + 1];
+  return key(next ? t('next') : t('key_done'), () => (next ?? field)[next ? 'focus' : 'blur'](), {wide: 2});
+}
 
 function draw() {
+  box.replaceChildren(...page === 'emojis' ? drawEmojis() : drawLetters());
+  document.documentElement.style.setProperty('--keyboard', `${box.offsetHeight}px`);
+}
+
+function drawLetters() {
   const rows = PAGES[page].map(row => [...row].map(letter => {
     const text = shift && letter !== 'ß' ? letter.toUpperCase() : letter;
     return key(text, () => type(text));
@@ -80,19 +129,19 @@ function draw() {
     rows[2].unshift(key('⇧', () => { shift = !shift; draw(); }, {name: t('key_shift'), wide: 1.5, pressed: String(shift)}));
   }
   rows[2].push(key('⌫', () => type(''), {name: t('key_delete'), wide: 1.5, repeats: true}));
-  const next = fields()[fields().indexOf(field) + 1];
   rows.push([
     page === 'symbols' ? key('abc', turnTo('letters'), {wide: 1.5}) : key('123', turnTo('symbols'), {wide: 1.5}),
     page === 'accents' ? key('abc', turnTo('letters'), {wide: 1.5}) : key('áü', turnTo('accents'), {wide: 1.5}),
+    isPassword || field.type === 'number' ? null : key('😀', turnTo('emojis'), {name: t('key_emojis'), wide: 1.5}),
     isPassword ? key(field.type === 'password' ? t('key_show') : t('key_hide'), () => {
       field.type = field.type === 'password' ? 'text' : 'password';
       draw();
     }, {wide: 1.5}) : null,
     key(t('key_space'), () => type(' '), {wide: 3}),
     key('.', () => type('.')),
-    key(next ? t('next') : t('key_done'), () => (next ?? field)[next ? 'focus' : 'blur'](), {wide: 2}),
+    doneKey(),
   ].filter(Boolean));
-  box.replaceChildren(...rows.map(row => h('div', {}, ...row)));
+  return rows.map(row => h('div', {}, ...row));
 }
 
 function open(target) {
@@ -102,13 +151,12 @@ function open(target) {
   field.inputMode = 'none';
   field.spellcheck = false;
   isPassword = field.type === 'password';
-  page = field.type === 'number' ? 'symbols' : 'letters';
+  page = isForIcon() ? 'emojis' : field.type === 'number' ? 'symbols' : 'letters';
   shift = wantsCapital();
   // The rest of the page cannot be touched while a dialog is open.
   (field.closest('dialog') ?? document.body).append(box);
   box.hidden = false;
   draw();
-  document.documentElement.style.setProperty('--keyboard', `${box.offsetHeight}px`);
   document.documentElement.dataset.typing = '';
   field.scrollIntoView({block: 'center'});
   removed.observe(document.body, {childList: true, subtree: true});

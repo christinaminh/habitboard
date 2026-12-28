@@ -161,7 +161,7 @@ async function editor(app, habit, allHabits, board) {
   name.addEventListener('change', findStudy);
   await findStudy();
   const icon = h('input', {
-    value: habit?.icon ?? '', maxlength: 16, autocomplete: 'off', 'aria-label': t('icon'),
+    value: habit?.icon ?? '', maxlength: 16, autocomplete: 'off', 'aria-label': t('icon'), 'data-emoji': 'true',
     oninput: () => markIcon(),
   });
   const icons = ICONS.map(text => h('button', {

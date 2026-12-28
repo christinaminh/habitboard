@@ -345,6 +345,73 @@ def test_setup_on_a_wall_screen_without_a_keyboard(
         expect(page.get_by_role("link", name="Social Science & Medicine")).to_be_visible()
 
 
+def test_emojis_on_a_wall_screen(service: BoardService, url: str, open_screen: OpenScreen) -> None:
+    service.store.save_password_hash(hash_password(PASSWORD))
+    page = open_screen(f"{url}/screen/living-room?keyboard=on")
+    keyboard = page.locator("#keyboard")
+    name, icon = (page.get_by_label(label, exact=True) for label in ("Name", "Icon"))
+    page.get_by_role("button", name="Add a habit").tap()
+    log_in(page)
+
+    def tap(key: str) -> None:
+        keyboard.get_by_role("button", name=key, exact=True).tap()
+
+    # In a name they are text like any other, and are deleted in one piece.
+    name.tap()
+    type_on_screen(page, "Fly")
+    for key in ("Emojis", "People", "\U0001f9d1\u200d\U0001f373", "Places and travel", "✈️"):
+        tap(key)
+    expect(name).to_have_value("Fly\U0001f9d1\u200d\U0001f373✈️")
+    tap("Delete")
+    tap("Delete")
+    expect(name).to_have_value("Fly")
+    tap("abc")
+    type_on_screen(page, "ing")
+    expect(name).to_have_value("Flying")
+
+    # The icon's keyboard opens on them, and the last one tapped counts.
+    icon.tap()
+    expect(icon).to_be_in_viewport()
+    tap("Food and drink")
+    tap("🥦")
+    emojis = keyboard.locator(".emojis")
+    middle = page.viewport_size["width"] / 2 if page.viewport_size else 0
+    box = emojis.bounding_box()
+    assert box
+    client = page.context.new_cdp_session(page)
+    client.send(
+        "Input.synthesizeScrollGesture",
+        {"x": middle, "y": box["y"] + box["height"] / 2, "yDistance": -120, "speed": 600},
+    )
+    assert emojis.evaluate("list => list.scrollTop") > 50
+    expect(icon).to_have_value("🥦")
+    expect(icon).to_be_focused()
+    tap("🫖")
+    expect(icon).to_have_value("🫖")
+    keyboard.get_by_role("button", name=re.compile("Next|Done")).tap()
+    page.get_by_role("button", name="Save").tap()
+
+    expect(page.locator(".board-habit", has_text="Flying")).to_contain_text("🫖")
+
+
+def test_every_emoji_is_a_single_one(url: str, open_screen: OpenScreen) -> None:
+    page = open_screen(f"{url}/screen/living-room")
+    groups = page.evaluate(
+        """async () => {
+            const {emojiGroups} = await import('/static/js/emojis.js');
+            const characters = new Intl.Segmenter();
+            return emojiGroups().map(([name, emojis]) => emojis.map(emoji => ({
+                emoji, length: emoji.length, parts: [...characters.segment(emoji)].length,
+                isEmoji: /^\\p{RGI_Emoji}$/v.test(emoji),
+            })));
+        }"""
+    )
+    emojis = [item for group in groups for item in group]
+    assert [item for item in emojis if item["parts"] != 1 or not item["isEmoji"]] == []
+    assert max(item["length"] for item in emojis) <= 16  # As much as an icon may have
+    assert len({item["emoji"] for item in emojis}) == len(emojis)
+
+
 def test_a_wall_screen_logs_out_when_left_alone(
     service: BoardService, url: str, open_screen: OpenScreen
 ) -> None:
