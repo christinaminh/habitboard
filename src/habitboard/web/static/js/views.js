@@ -128,7 +128,7 @@ function boardRow(habit, board, isNested, actions) {
     'data-parent': isNested && habit.parent_id,
   },
     h('button', {
-      class: 'board-name', title: t('edit_habit'), 'data-key': `edit-${habit.id}`,
+      class: 'board-name', 'aria-description': t('edit_habit'), 'data-key': `edit-${habit.id}`,
       onclick: () => actions.edit(habit),
     },
       h('span', {class: 'habit-icon', 'aria-hidden': 'true'}, habit.icon || '•'),
