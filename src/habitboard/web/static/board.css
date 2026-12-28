@@ -110,11 +110,13 @@ button.board-name { align-self: stretch; padding: 0; text-align: start; }
 
 /* One person */
 .person-summary {
-  display: grid; grid-template-columns: auto 1fr; column-gap: .8rem; align-items: center;
+  display: grid; grid-template-columns: auto 1fr auto; column-gap: .8rem; align-items: center;
 }
 .person-summary .avatar { grid-row: span 2; width: 3.4rem; height: 3.4rem; font-size: 1.7rem; }
 .person-summary h2 { margin: 0; font-size: 1.4rem; line-height: 1.2; grid-column: 2; }
 .person-summary p { margin: 0; grid-column: 2; }
+.person-summary .chip, .history-head .chips .chip { display: grid; place-content: center; text-decoration: none; color: inherit; }
+.person-summary .chip { grid-area: 1 / 3 / span 2; }
 
 /* Habits */
 .habits:has([data-parent]) { grid-template-columns: minmax(0, 52rem); }
@@ -170,21 +172,58 @@ button.board-name { align-self: stretch; padding: 0; text-align: start; }
 .streak-name .muted { font-size: .9rem; }
 
 /* History */
-.history { max-width: 40rem; margin: 0 auto; }
+.history { max-width: 52rem; margin: 0 auto; }
 .history-head, .history-range { display: flex; align-items: center; gap: .8rem; margin-bottom: 1rem; }
-.history-head h2 { margin: 0; font-size: 1.4rem; line-height: 1.2; }
+.history-head h2 { flex: 1; margin: 0; font-size: 1.4rem; line-height: 1.2; }
+.history-head .chips { display: flex; flex-wrap: nowrap; gap: .4rem; margin: 0; }
+.history-head .chip[aria-current] { background: var(--person); color: var(--on-person); }
 .history-head .chip { display: grid; place-content: center; text-decoration: none; color: inherit; }
 .history-range { justify-content: space-between; }
-.history-habit { margin-bottom: .8rem; padding: .3rem .6rem .7rem; border-radius: 1rem; background: var(--card); }
-.history-habit a {
-  display: grid; grid-template-columns: 2.2rem 1fr auto; align-items: center; gap: .8rem;
-  min-height: 3.4rem; color: inherit; text-decoration: none;
-}
 .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: .4rem .1rem; justify-items: center; text-align: center; }
 .days .day { width: min(100%, 3.4rem); font-size: 1rem; }
 .day.part { border: .12rem solid var(--person); color: inherit; text-decoration: none; }
 .day:disabled { cursor: default; }
 .day.not_due:disabled { opacity: .5; }
+
+/* A row for each habit, a column for each day */
+.grid { padding: .5rem .7rem; border-radius: 1rem; background: var(--card); }
+.grid-row { display: grid; align-items: center; border-top: .06rem solid var(--line); }
+.grid-top { border-top: 0; }
+.grid-name { display: flex; align-items: center; gap: .5rem; min-width: 0; color: inherit; text-decoration: none; line-height: 1.15; }
+.grid-name > :first-child { flex: none; width: 1.5rem; text-align: center; }
+.grid-name > :last-child { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.is-part .grid-name { padding-left: 1.2rem; }
+.is-part .grid-name > :last-child { font-weight: 400; }
+.grid-head { display: grid; justify-items: center; font-size: .8rem; color: var(--muted); }
+.grid-head.today { color: light-dark(var(--person), color-mix(in srgb, var(--person) 60%, white)); }
+.week-grid .grid-row { grid-template-columns: minmax(0, 1fr) repeat(7, minmax(0, 2.6rem)); min-height: 3rem; }
+.week-grid .grid-name { min-height: 3rem; }
+.week-grid .day {
+  width: 100%; height: 3rem; border: 0; border-radius: 0; font-size: 1rem; aspect-ratio: auto; background: none;
+  color: inherit; text-decoration: none;
+}
+.week-grid .day::before {
+  content: ""; grid-area: 1 / 1; width: 2.1rem; height: 2.1rem; border-radius: .5rem;
+  border: .1rem solid var(--muted);
+}
+.week-grid .day { place-items: center; }
+.week-grid .day > *, .week-grid .day .check { grid-area: 1 / 1; z-index: 1; }
+.week-grid .day .check { width: 1.3rem; }
+.week-grid .day.done { color: var(--on-person); }
+.week-grid .day.done::before, .square.done { background: var(--person); border-color: var(--person); }
+.week-grid .day.missed::before { border-color: var(--missed); border-style: dashed; }
+.week-grid .day.part::before { border-color: var(--person); }
+.week-grid .day.not_due::before { width: .3rem; height: .3rem; border: 0; background: var(--line); }
+.week-grid .day.not_due:disabled { visibility: hidden; }
+.month-grid .grid-row { grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr); gap: .5rem; min-height: 2.4rem; }
+.month-grid .grid-name { font-size: .9rem; }
+.squares { display: grid; grid-template-columns: repeat(var(--days), minmax(0, 1fr)); gap: .1rem; align-items: center; padding: 0; }
+button.squares { min-height: 2.4rem; }
+.squares .grid-head { min-width: 0; overflow: visible; font-size: .75rem; }
+.square { height: 1.3rem; border: .08rem solid var(--muted); border-radius: .15rem; }
+.square.missed { border-color: var(--missed); }
+.square.part { border-color: var(--person); background: color-mix(in srgb, var(--person) 40%, transparent); }
+.square.not_due { visibility: hidden; }
 .month { padding: .7rem .4rem; border-radius: 1rem; background: var(--card); }
 
 dialog {
@@ -252,6 +291,13 @@ dialog .chips { justify-content: center; margin-top: 1rem; }
 .message { display: grid; place-content: center; min-height: 80vh; text-align: center; }
 
 @media (max-width: 420px) {
+  .history-head .avatar { display: none; }
+  /* The name goes above, so it needs no hyphens. */
+  .week-grid .grid-row { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .week-grid .grid-name { grid-column: 1 / -1; min-height: 2.4rem; }
+  .week-grid .grid-top > :first-child { display: none; }
+  .month-grid .grid-row { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: .3rem; }
+  button.squares { min-height: 2rem; }
   h1 small { display: block; margin: .1rem 0 0; }
   .habit-main { gap: .55rem; padding: .7rem; }
   .board-habit .reason { display: none; } /* It is on the person's page. */

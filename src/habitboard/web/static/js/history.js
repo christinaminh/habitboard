@@ -1,6 +1,6 @@
-/** A person's past days: 7 days of every habit, or a month of one. */
+/** A person's past days as a grid: a week or a month of every habit, or a month of one. */
 import * as api from './api.js';
-import {h} from './dom.js';
+import {check, h} from './dom.js';
 import {formatDay, t} from './i18n.js';
 import {avatar, colors, consistencyText, streakText} from './views.js';
 
@@ -10,16 +10,24 @@ const weekday = day => (new Date(day).getUTCDay() + 6) % 7; // Monday is 0
 
 let shown = null; // {key, habits}: what was loaded last
 let back = 0; // How many weeks or months ago
+let wanted = 0; // Where to start on the next page
 let route = '';
 
-/** Read an address such as #history-1, or #history-1-5 for one habit. */
+/** Read an address such as #history-1, #history-1-month, or #history-1-5 for one habit. */
 export function parse(hash) {
-  const [, person, habit] = hash.match(/^#history-(\d+)(?:-(\d+))?$/) ?? [];
-  return person ? {personId: Number(person), habitId: habit ? Number(habit) : null} : null;
+  const [, person, what] = hash.match(/^#history-(\d+)(?:-(\d+|month))?$/) ?? [];
+  const habitId = what && what !== 'month' ? Number(what) : null;
+  return person ? {personId: Number(person), habitId, isMonth: what !== undefined} : null;
 }
 
-function range(board, habitId) {
-  if (habitId === null) {
+/** Start from today the next time the page opens. */
+export function close() {
+  route = '';
+  wanted = 0;
+}
+
+function range(board, isMonth) {
+  if (!isMonth) {
     // Ends today, so that there is always a full week to look at.
     const end = addDays(board.day, -7 * back);
     return {start: addDays(end, -6), end};
@@ -30,31 +38,39 @@ function range(board, habitId) {
 }
 
 /** Build the page from what is loaded, loading it first if needed. Calls `redraw` when ready. */
-export function historyView(board, {personId, habitId}, redraw, toast) {
-  const name = `${personId}-${habitId}`;
-  if (name !== route) [route, back] = [name, 0];
+export function historyView(board, {personId, habitId, isMonth}, redraw, toast) {
+  const name = `${personId}-${habitId}-${isMonth}`;
+  if (name !== route) [route, back, wanted] = [name, wanted, 0];
   const person = board.people.find(item => item.id === personId);
-  const {start, end} = range(board, habitId);
+  const {start, end} = range(board, isMonth);
   const place = `${personId}/${start}/${end}`;
   const key = `${place}/${board.revision}`;
   if (shown?.key !== key) load(personId, start, end, place, key, redraw);
   // While a change is loading, keep showing the days as they were.
   const habits = shown?.place === place ? shown.habits : null;
   const move = step => () => { back -= step; redraw(); };
-  const title = habitId === null
+  const title = !isMonth
     ? `${formatDay(start, {month: 'short', day: 'numeric'})} – ${formatDay(end, {month: 'short', day: 'numeric'})}`
     : formatDay(start, {month: 'long', year: 'numeric'});
   const change = (habit, day) => edit(habit, day, personId, toast);
+  const openWeek = day => {
+    wanted = Math.floor((Date.parse(board.day) - Date.parse(day)) / DAY_MS / 7);
+    location.hash = `history-${personId}`;
+  };
+  const tab = (text, hash, isCurrent) => h('a', {class: 'chip', href: hash, 'aria-current': isCurrent && 'page'}, text);
   return [h('div', {class: 'person-page history', style: colors(person.color)},
     h('div', {class: 'history-head'},
       h('a', {class: 'chip', 'aria-label': t('back'), href: habitId === null ? `#person-${personId}` : `#history-${personId}`}, '‹'),
-      avatar(person), h('h2', {}, t('history_of', {person: person.name}))),
+      avatar(person), h('h2', {}, t('history_of', {person: person.name})),
+      habitId === null ? h('div', {class: 'chips'}, tab(t('week'), `#history-${personId}`, !isMonth),
+        tab(t('month'), `#history-${personId}-month`, isMonth)) : null),
     h('div', {class: 'history-range'},
       h('button', {class: 'chip', 'data-key': 'earlier', 'aria-label': t('earlier'), onclick: move(-1)}, '◀'),
       h('strong', {}, title),
       h('button', {class: 'chip', 'data-key': 'later', 'aria-label': t('later'), disabled: back === 0, onclick: move(1)}, '▶')),
-    ...habitId === null ? week(habits, personId, change) : month(habits, habitId, board, change),
-    h('p', {class: 'muted'}, t('history_hint')))];
+    ...habitId !== null ? oneHabit(habits, habitId, board, change)
+      : isMonth ? month(habits, board, openWeek) : week(habits, personId, board, change),
+    h('p', {class: 'muted'}, isMonth && habitId === null ? t('month_hint') : t('history_hint')))];
 }
 
 async function load(personId, start, end, place, key, redraw) {
@@ -77,19 +93,51 @@ function placeholder(habits) {
     : habits === null ? t('loading') : t('no_habits_then'));
 }
 
-function week(habits, personId, change) {
-  if (!habits?.length) return [placeholder(habits)];
-  return habits.map(habit => h('div', {class: 'history-habit'},
-    h('a', {href: `#history-${personId}-${habit.habit_id}`},
-      h('span', {class: 'habit-icon', 'aria-hidden': 'true'}, habit.icon || '•'),
-      h('span', {class: 'habit-text'}, h('strong', {}, habit.name),
-        h('span', {class: 'muted'}, habit.archived ? t('archived') : consistencyText(habit))),
-      h('span', {'aria-hidden': 'true'}, '›')),
-    h('div', {class: 'days'}, ...habit.days.map(day => dayButton(habit, day, change,
-      formatDay(day.day, {weekday: 'narrow'}))))));
+/** Subtasks are indented under the habit they belong to. */
+const isPart = (habit, habits) => habits.some(other => other.habit_id === habit.parent_id);
+
+function heads(days, board, isMonth) {
+  // A month has no room for every number.
+  return days.map(({day}, n) => h('span', {class: `grid-head ${day === board.day ? 'today' : ''}`, 'aria-hidden': 'true'},
+    isMonth ? null : formatDay(day, {weekday: 'narrow'}),
+    !isMonth || n % 5 === 0 ? h('strong', {}, String(Number(day.slice(8)))) : null));
 }
 
-function month(habits, habitId, board, change) {
+/** A row for each habit and a column for each day, to see and correct. */
+function week(habits, personId, board, change) {
+  if (!habits?.length) return [placeholder(habits)];
+  return [h('div', {class: 'grid week-grid'},
+    h('div', {class: 'grid-row grid-top'}, h('span'), ...heads(habits[0].days, board)),
+    ...habits.map(habit => h('div', {class: `grid-row ${isPart(habit, habits) ? 'is-part' : ''}`},
+      h('a', {class: 'grid-name', href: `#history-${personId}-${habit.habit_id}`},
+        h('span', {'aria-hidden': 'true'}, habit.icon || '•'), h('span', {}, habit.name)),
+      ...habit.days.map(day => dayButton(habit, day, change, day.status === 'done' ? check() : '')))))];
+}
+
+/** The same for a whole month. The squares are too small to tap one by one, so they open their week. */
+function month(habits, board, openWeek) {
+  if (!habits?.length) return [placeholder(habits)];
+  const {days} = habits[0];
+  const last = days.findLast(({day}) => day <= board.day).day;
+  return [h('div', {class: 'grid month-grid', style: {'--days': days.length}},
+    h('div', {class: 'grid-row grid-top'}, h('span'), h('span', {class: 'squares'}, ...heads(days, board, true))),
+    ...habits.map(habit => h('div', {class: `grid-row ${isPart(habit, habits) ? 'is-part' : ''}`},
+      h('span', {class: 'grid-name'}, h('span', {'aria-hidden': 'true'}, habit.icon || '•'), h('span', {}, habit.name)),
+      h('button', {
+        class: 'squares', 'aria-label': t('month_row', {
+          habit: habit.name, done: habit.days.filter(day => day.status === 'done').length,
+          missed: habit.days.filter(day => day.status === 'missed').length,
+        }),
+        onclick: event => {
+          const day = event.target.dataset.day ?? last;
+          openWeek(day > last ? last : day);
+        },
+      }, ...habit.days.map(({day, status, amount}) => h('i', {
+        class: `square ${status} ${amount > 0 && status !== 'done' ? 'part' : ''}`, 'data-day': day,
+      }))))))];
+}
+
+function oneHabit(habits, habitId, board, change) {
   const habit = habits?.find(item => item.habit_id === habitId);
   if (!habit) return [placeholder(habits)];
   const first = (weekday(habit.days[0].day) - board.household.week_start + 7) % 7;
@@ -118,7 +166,7 @@ function dayButton(habit, day, change, text, showAmount = true) {
         : t(`status_${day.status}`),
     }),
     onclick: () => change(habit, day),
-  }, isPart && showAmount ? String(day.amount) : text);
+  }, isPart && showAmount ? h('span', {}, String(day.amount)) : text);
 }
 
 async function edit(habit, day, personId, toast) {

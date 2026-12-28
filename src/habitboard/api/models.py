@@ -404,6 +404,7 @@ class HabitHistoryOut(BaseModel):
     habit_id: int
     name: str
     icon: str
+    parent_id: int | None = Field(description="The habit this is a subtask of")
     goal: GoalModel
     archived: bool
     streak: StreakOut
@@ -416,6 +417,7 @@ class HabitHistoryOut(BaseModel):
             habit_id=item.habit.id,
             name=item.habit.name,
             icon=item.habit.icon,
+            parent_id=item.habit.parent_id,
             goal=goal_out(item.habit.rules[-1].goal),
             archived=item.habit.archived_on is not None,
             streak=StreakOut.of(item.streak),

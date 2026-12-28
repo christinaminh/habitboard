@@ -174,7 +174,7 @@ def test_accepting_a_suggestion_moves_the_habit_on_every_screen(
 
 def test_correcting_past_days(service: BoardService, url: str, open_screen: OpenScreen) -> None:
     page = open_screen(f"{url}/screen/living-room#person-1")
-    page.get_by_role("link", name="See and correct past days").tap()
+    page.get_by_role("link", name="Past days").tap()
     yesterday = service.today() - timedelta(days=1)
 
     page.locator(f'[data-key="day-1-{yesterday}"]').tap()
@@ -188,6 +188,39 @@ def test_correcting_past_days(service: BoardService, url: str, open_screen: Open
     page.get_by_role("link", name="Stretch").tap()
     expect(page.get_by_text("1 of the last 3 days")).to_be_visible()
     expect(page.locator(".month")).to_be_visible()
+
+
+def test_past_days_as_a_grid(service: BoardService, url: str, open_screen: OpenScreen) -> None:
+    today = service.today()
+    store = service.store
+    rule = Rule(today - timedelta(days=60), Daily(), Checkbox())
+    walk = store.add_habit("Walk", 1, rule, sort_order=9)
+    store.add_habit("Slowly", 1, rule, parent_id=walk.id)
+    old = today - timedelta(days=16)
+    store.set_amount(walk.id, 1, old, 1, service.now())
+    page = open_screen(f"{url}/screen/living-room#history-1")
+
+    expect(page.locator(".week-grid .grid-row")).to_have_count(6)
+    expect(page.locator(".week-grid .is-part")).to_contain_text("Slowly")
+    # Before the habit was added there is nothing to see.
+    early = page.locator(f'[data-key="day-1-{today - timedelta(days=5)}"]')
+    expect(early).to_be_hidden()
+
+    # A day in the month opens its week.
+    page.get_by_role("link", name="Month").tap()
+    if old.month != today.month:
+        page.get_by_role("button", name="Earlier").tap()
+    row = page.get_by_role("button", name="Walk: 1 done")
+    expect(row).to_be_visible()
+    expect(row.locator(f'[data-day="{old}"]')).to_have_class(DONE_DAY)
+    row.locator(f'[data-day="{old}"]').tap()
+    expect(page.locator(f'[data-key="day-{walk.id}-{old}"]')).to_have_class(DONE_DAY)
+    expect(page.get_by_role("button", name="Later")).to_be_enabled()
+
+    # The next look starts at today again.
+    page.get_by_role("link", name="Back").tap()
+    page.get_by_role("link", name="Past days").tap()
+    expect(page.locator(f'[data-key="day-{walk.id}-{today}"]')).to_be_visible()
 
 
 def test_a_missed_habit_shows_why_it_is_worth_it(url: str, open_screen: OpenScreen) -> None:

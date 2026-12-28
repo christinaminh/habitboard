@@ -259,7 +259,8 @@ export function personView(board, person, actions) {
   return [
     h('div', {class: 'person-page', style: colors(person.color)},
       h('div', {class: 'person-summary'},
-        avatar(person), h('h2', {}, person.name), h('p', {}, progressText(person))),
+        avatar(person), h('h2', {}, person.name), h('p', {}, progressText(person)),
+        h('a', {class: 'chip', href: `#history-${person.id}`}, t('see_history'))),
       own.length ? null : h('p', {class: 'muted'}, t('no_habits')),
       ...section(t('today'), open),
       ...section(t('not_due'), later),
@@ -330,7 +331,6 @@ function streaks(person, items, actions) {
       h('span', {class: 'streak-name'}, h('strong', {}, habit.name),
         h('span', {class: 'muted'}, consistencyText(progress), ' · ', streakText(progress.streak))),
       recentDays(progress))),
-    h('a', {class: 'plain', href: `#history-${person.id}`}, t('see_history')),
     written.length ? h('button', {
       class: 'plain', 'data-key': 'reasons', onclick: () => actions.askReasons(person, written),
     }, t('reasons_change')) : null);

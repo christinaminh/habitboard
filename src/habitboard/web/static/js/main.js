@@ -70,6 +70,7 @@ function render() {
   const id = selected();
   const person = board.people.find(p => p.id === id);
   const past = person && history.parse(location.hash);
+  if (!past) history.close();
   const content = past ? history.historyView(board, past, render, toast) : person
     ? views.personView(board, person, actions) : views.overview(board, screen(), actions);
   el('main').replaceChildren(...content.filter(Boolean));
