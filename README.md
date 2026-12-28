@@ -32,6 +32,7 @@ Pi or another Linux computer at home, without root, and starts by itself.
 - **Kind to habits.** Follows the order of the day, forgives a missed day, and suggests better times.
   See [the evidence behind it](docs/motivation.md).
 - **Any screen.** Raspberry Pi kiosks, wall tablets, phones, and desktop browsers.
+- **On its own or built in.** Runs by itself, or [inside a home screen or dashboard](docs/embedding.md).
 - **Light.** The server is designed to share a Raspberry Pi 4 or 5 with other services.
 - **Open.** A documented REST API and a [versioned JSON export](docs/export-format.md).
 

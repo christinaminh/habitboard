@@ -12,6 +12,7 @@ SQLite. Displays are browsers.
 | `src/habitboard/web/` | Board and admin UI, translations |
 | `src/habitboard/backup.py` | Daily backups and restoring |
 | `install.sh`, `scripts/bundle.sh` | Installing as a systemd user service, from a bundle made from a commit |
+| `deploy/caddy/`, `examples/shell/` | Serving the board under a path, and a minimal home screen around it |
 | `helpers/pi/` | Optional Raspberry Pi kiosk and backlight helpers |
 
 ## Rules
@@ -48,3 +49,9 @@ See [how days, weeks and streaks work](habit-rules.md) for the rules in `core`.
 
 `/screen/bedroom` opens the board as a named screen, with its own default view and idle time. A new
 device that opens `/` is asked which screen it is, and remembers the answer.
+
+## Addresses
+
+The board can be [served under a path](embedding.md). `api/proxy.py` finds out which one, and pages load
+their files from there. In the browser, `place.js` works it out from its own address, and every other
+module gets addresses from it. `shell.js` is the only one that talks to a page around the board.

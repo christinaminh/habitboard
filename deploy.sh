@@ -23,6 +23,24 @@ run_on() {
 
 quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
+# Install the Caddy snippet, if it changed. Caddy checks it first, so a mistake never stops the others.
+install_snippet() {
+    file=$(quote "$CADDY")
+    # shellcheck disable=SC2029
+    "$ssh" "$SERVER" "set -e; new=\$(mktemp); trap 'rm -f \"\$new\" \"\$new.old\"' EXIT; cat > \"\$new\"
+        if cmp -s \"\$new\" $file; then echo 'Caddy: already up to date'; exit 0; fi
+        [ -d \$(dirname $file) ] || { echo 'Caddy: '$file' has no folder yet. Set up Caddy first.' >&2; exit 1; }
+        sudo -n true 2>/dev/null || { echo 'Caddy: this user needs sudo without a password here. See docs/embedding.md.' >&2; exit 1; }
+        cp $file \"\$new.old\" 2>/dev/null || true
+        sudo -n install -m 644 \"\$new\" $file
+        if sudo -n caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile >/dev/null 2>&1; then
+            sudo -n systemctl reload caddy; echo 'Caddy: updated'
+        else
+            if [ -f \"\$new.old\" ]; then sudo -n install -m 644 \"\$new.old\" $file; else sudo -n rm -f $file; fi
+            echo 'Caddy: refused the snippet, so the one from before is back.' >&2; exit 1
+        fi" < deploy/caddy/habits.caddy
+}
+
 trim() { printf '%s' "$1" | sed 's/^ *//; s/ *$//'; }
 
 [ $# -gt 0 ] || set -- server
@@ -31,6 +49,7 @@ for target in "$@"; do
         server)
             echo "Server: $SERVER"
             run_on "$SERVER" "sh install.sh --port $(quote "$PORT") </dev/null"
+            [ -z "${CADDY:-}" ] || install_snippet
             ;;
         kiosks)
             printf '%s\n' "$KIOSKS" > "$work/kiosks"

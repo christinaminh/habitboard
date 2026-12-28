@@ -19,6 +19,8 @@ A wall screen that was logged in to the settings logs out when nobody touches it
 
 ## Night
 
+Inside a [home screen](embedding.md), that page decides instead.
+
 | Setting | What happens |
 |---|---|
 | Stay as it is | Nothing |

@@ -17,6 +17,8 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 - First-run setup in the browser, and a password-protected settings page to add, edit, reorder and
   archive habits.
 - One list of habits that anyone can drag into another order, with a tiny mark for the time of day.
+- [Embedded mode](docs/embedding.md): the board can run under a path behind a proxy, inside a home screen
+  that decides about night and themes.
 - The keyboard on wall screens has emojis, also for a habit's icon.
 - Leaving the editor with unsaved changes asks first, and its Save button is always in view.
 - A button below the list adds a habit. Archiving a habit and correcting a past day can be undone.
