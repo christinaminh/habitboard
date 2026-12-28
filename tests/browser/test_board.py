@@ -30,7 +30,7 @@ def tab(page: Page, name: str) -> Locator:
 
 
 def test_tap_and_undo_appear_on_every_screen(url: str, open_screen: OpenScreen) -> None:
-    pages = [open_screen(f"{url}/screen/living-room#person-1") for _ in range(3)]
+    pages = [open_screen(f"{url}/screen/living-room#person-1-today") for _ in range(3)]
     for page in pages:
         expect(card(page, "Stretch")).to_be_visible()
 
@@ -44,7 +44,7 @@ def test_tap_and_undo_appear_on_every_screen(url: str, open_screen: OpenScreen) 
 
 
 def test_two_people_counting_at_once(url: str, open_screen: OpenScreen) -> None:
-    one, two = (open_screen(f"{url}/screen/living-room#person-1") for _ in range(2))
+    one, two = (open_screen(f"{url}/screen/living-room#person-1-today") for _ in range(2))
 
     card(one, "Water").locator(".habit-main").tap()
     card(two, "Water").locator(".habit-main").tap()
@@ -79,7 +79,11 @@ def test_main_screen_shows_every_task_without_streaks(url: str, open_screen: Ope
     expect(cell(page, "Stretch", "Bo")).to_have_count(0)
     expect(page.get_by_text("streak")).to_have_count(0)
 
+    # A person's page opens on their past days, with today's list beside them.
     tab(page, "Ada").tap()
+    expect(page.locator(".week-grid .grid-name")).to_have_count(3)
+    expect(page.get_by_role("link", name="Week")).to_have_attribute("aria-current", "page")
+    page.get_by_role("link", name="Today").tap()
     expect(page.locator(".streaks .streak-row")).to_have_count(3)
 
 
@@ -90,6 +94,7 @@ def test_screen_returns_to_its_default_person(url: str, open_screen: OpenScreen)
     tab(page, "Everyone").tap()
     expect(tab(page, "Everyone")).to_have_attribute("aria-current", "page")
     expect(tab(page, "Bo")).to_have_attribute("aria-current", "page")
+    expect(page.locator(".week-grid")).to_be_visible()
 
 
 def test_new_device_chooses_a_screen_and_remembers_it(url: str, open_screen: OpenScreen) -> None:
@@ -135,7 +140,7 @@ def test_recovers_after_the_server_restarts(
     url, service = restartable
     port = int(url.rsplit(":", 1)[1])
     with running(service, port):
-        page = open_screen(f"{url}/screen/living-room#person-1")
+        page = open_screen(f"{url}/screen/living-room#person-1-today")
         expect(card(page, "Stretch")).to_be_visible()
 
     expect(page.get_by_text("Not connected since")).to_be_visible(timeout=8000)
@@ -173,8 +178,8 @@ def test_accepting_a_suggestion_moves_the_habit_on_every_screen(
 
 
 def test_correcting_past_days(service: BoardService, url: str, open_screen: OpenScreen) -> None:
-    page = open_screen(f"{url}/screen/living-room#person-1")
-    page.get_by_role("link", name="Past days").tap()
+    page = open_screen(f"{url}/screen/living-room#person-1-today")
+    page.get_by_role("link", name="Week").tap()
     yesterday = service.today() - timedelta(days=1)
 
     page.locator(f'[data-key="day-1-{yesterday}"]').tap()
@@ -198,7 +203,7 @@ def test_past_days_as_a_grid(service: BoardService, url: str, open_screen: OpenS
     store.add_habit("Slowly", 1, rule, parent_id=walk.id)
     old = today - timedelta(days=16)
     store.set_amount(walk.id, 1, old, 1, service.now())
-    page = open_screen(f"{url}/screen/living-room#history-1")
+    page = open_screen(f"{url}/screen/living-room#person-1")
 
     expect(page.locator(".week-grid .grid-row")).to_have_count(6)
     expect(page.locator(".week-grid .is-part")).to_contain_text("Slowly")
@@ -217,9 +222,8 @@ def test_past_days_as_a_grid(service: BoardService, url: str, open_screen: OpenS
     expect(page.locator(f'[data-key="day-{walk.id}-{old}"]')).to_have_class(DONE_DAY)
     expect(page.get_by_role("button", name="Later")).to_be_enabled()
 
-    # The next look starts at today again.
-    page.get_by_role("link", name="Back").tap()
-    page.get_by_role("link", name="Past days").tap()
+    # Tapping the person again leads back to this week.
+    tab(page, "Ada").tap()
     expect(page.locator(f'[data-key="day-{walk.id}-{today}"]')).to_be_visible()
 
 
@@ -229,6 +233,7 @@ def test_a_missed_habit_shows_why_it_is_worth_it(url: str, open_screen: OpenScre
     expect(page.locator(".board-habit .reason")).to_have_count(2)
 
     tab(page, "Ada").tap()
+    page.get_by_role("link", name="Today").tap()
     expect(page.locator(".habit .reason")).to_have_count(3)
     expect(card(page, "Read").locator(".reason")).to_contain_text("(Social Science & Medicine")
 
@@ -238,7 +243,7 @@ def test_a_missed_habit_shows_why_it_is_worth_it(url: str, open_screen: OpenScre
 
 def test_a_reason_stays_on_the_persons_page(url: str, open_screen: OpenScreen) -> None:
     wall = open_screen(f"{url}/screen/living-room")
-    page = open_screen(f"{url}/screen/living-room#person-2")
+    page = open_screen(f"{url}/screen/living-room#person-2-today")
     page.get_by_role("button", name="Would it help to write").tap()
     page.get_by_label("Read").fill("To unwind")
     page.get_by_role("button", name="Save").tap()
@@ -261,7 +266,7 @@ def test_a_touch_wakes_a_screen_that_is_off_and_does_nothing_else(
     service: BoardService, url: str, open_screen: OpenScreen
 ) -> None:
     always_night(service, NightMode.OFF, idle_seconds=2)
-    page = open_screen(f"{url}/screen/living-room#person-1")
+    page = open_screen(f"{url}/screen/living-room#person-1-today")
     root = page.locator("html")
     expect(root).to_have_attribute("data-night", "off")
     box = card(page, "Stretch").locator(".habit-main").bounding_box()
@@ -281,7 +286,7 @@ def test_a_dimmed_screen_still_takes_taps(
     service: BoardService, url: str, open_screen: OpenScreen
 ) -> None:
     always_night(service, NightMode.DIM)
-    page = open_screen(f"{url}/screen/living-room#person-1")
+    page = open_screen(f"{url}/screen/living-room#person-1-today")
     expect(page.locator("html")).to_have_attribute("data-night", "dim")
 
     card(page, "Stretch").locator(".habit-main").tap()
@@ -340,7 +345,7 @@ def test_moving_without_holding_only_scrolls(url: str, open_screen: OpenScreen) 
 
 
 def test_dragging_on_a_persons_page_marks_nothing(url: str, open_screen: OpenScreen) -> None:
-    page = open_screen(f"{url}/screen/living-room#person-1")
+    page = open_screen(f"{url}/screen/living-room#person-1-today")
 
     drag(page, card(page, "Stretch"), card(page, "Read"), hold=0.5)
 

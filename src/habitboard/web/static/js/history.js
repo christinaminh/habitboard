@@ -2,7 +2,7 @@
 import * as api from './api.js';
 import {check, h} from './dom.js';
 import {formatDay, t} from './i18n.js';
-import {avatar, colors, consistencyText, streakText} from './views.js';
+import {colors, consistencyText, pageHead, streakText} from './views.js';
 
 const DAY_MS = 86_400_000;
 const addDays = (day, count) => new Date(Date.parse(day) + count * DAY_MS).toISOString().slice(0, 10);
@@ -13,11 +13,13 @@ let back = 0; // How many weeks or months ago
 let wanted = 0; // Where to start on the next page
 let route = '';
 
-/** Read an address such as #history-1, #history-1-month, or #history-1-5 for one habit. */
+/** Read an address such as #person-1, #person-1-month, #person-1-today, or #person-1-5 for one habit. */
 export function parse(hash) {
-  const [, person, what] = hash.match(/^#history-(\d+)(?:-(\d+|month))?$/) ?? [];
-  const habitId = what && what !== 'month' ? Number(what) : null;
-  return person ? {personId: Number(person), habitId, isMonth: what !== undefined} : null;
+  const [, person, what] = hash.match(/^#person-(\d+)(?:-(\d+|month|today))?$/) ?? [];
+  return person ? {
+    personId: Number(person), habitId: Number(what) || null,
+    isToday: what === 'today', isMonth: what !== undefined && what !== 'today',
+  } : null;
 }
 
 /** Start from today the next time the page opens. */
@@ -55,15 +57,10 @@ export function historyView(board, {personId, habitId, isMonth}, redraw, toast) 
   const change = (habit, day) => edit(habit, day, personId, toast);
   const openWeek = day => {
     wanted = Math.floor((Date.parse(board.day) - Date.parse(day)) / DAY_MS / 7);
-    location.hash = `history-${personId}`;
+    location.hash = `person-${personId}`;
   };
-  const tab = (text, hash, isCurrent) => h('a', {class: 'chip', href: hash, 'aria-current': isCurrent && 'page'}, text);
   return [h('div', {class: 'person-page history', style: colors(person.color)},
-    h('div', {class: 'history-head'},
-      h('a', {class: 'chip', 'aria-label': t('back'), href: habitId === null ? `#person-${personId}` : `#history-${personId}`}, '‹'),
-      avatar(person), h('h2', {}, t('history_of', {person: person.name})),
-      habitId === null ? h('div', {class: 'chips'}, tab(t('week'), `#history-${personId}`, !isMonth),
-        tab(t('month'), `#history-${personId}-month`, isMonth)) : null),
+    pageHead(person, habitId !== null ? null : isMonth ? 'month' : 'week'),
     h('div', {class: 'history-range'},
       h('button', {class: 'chip', 'data-key': 'earlier', 'aria-label': t('earlier'), onclick: move(-1)}, '◀'),
       h('strong', {}, title),
@@ -109,7 +106,7 @@ function week(habits, personId, board, change) {
   return [h('div', {class: 'grid week-grid'},
     h('div', {class: 'grid-row grid-top'}, h('span'), ...heads(habits[0].days, board)),
     ...habits.map(habit => h('div', {class: `grid-row ${isPart(habit, habits) ? 'is-part' : ''}`},
-      h('a', {class: 'grid-name', href: `#history-${personId}-${habit.habit_id}`},
+      h('a', {class: 'grid-name', href: `#person-${personId}-${habit.habit_id}`},
         h('span', {'aria-hidden': 'true'}, habit.icon || '•'), h('span', {}, habit.name)),
       ...habit.days.map(day => dayButton(habit, day, change, day.status === 'done' ? check() : '')))))];
 }

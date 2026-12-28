@@ -241,7 +241,21 @@ export function chooser(board, slug, actions) {
   h('button', {class: 'primary'}, t('add_screen')))];
 }
 
-/** One person's tasks, then their streaks. */
+/** Who the page is about, and its three views. `current` is null for one habit, which leads back. */
+export function pageHead(person, current) {
+  const address = `#person-${person.id}`;
+  const view = (name, text, end) => h('a', {
+    class: 'chip', href: address + end, 'aria-current': current === name && 'page',
+  }, text);
+  return h('div', {class: 'person-summary'},
+    current ? null : h('a', {class: 'chip', 'aria-label': t('back'), href: address}, '‹'),
+    avatar(person),
+    h('div', {class: 'person-name'}, h('h2', {}, person.name), h('p', {}, progressText(person))),
+    current ? h('nav', {class: 'views', 'aria-label': person.name}, view('today', t('today'), '-today'),
+      view('week', t('week'), ''), view('month', t('month'), '-month')) : null);
+}
+
+/** One person's tasks for today, then their streaks. */
 export function personView(board, person, actions) {
   const own = board.habits.flatMap(habit => habit.people
     .filter(progress => progress.person_id === person.id).map(progress => ({habit, progress})));
@@ -258,9 +272,7 @@ export function personView(board, person, actions) {
   ] : [];
   return [
     h('div', {class: 'person-page', style: colors(person.color)},
-      h('div', {class: 'person-summary'},
-        avatar(person), h('h2', {}, person.name), h('p', {}, progressText(person)),
-        h('a', {class: 'chip', href: `#history-${person.id}`}, t('see_history'))),
+      pageHead(person, 'today'),
       own.length ? null : h('p', {class: 'muted'}, t('no_habits')),
       ...section(t('today'), open),
       ...section(t('not_due'), later),

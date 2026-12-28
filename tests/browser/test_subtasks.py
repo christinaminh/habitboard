@@ -129,7 +129,7 @@ def test_a_habit_moves_with_its_subtasks(url: str, open_screen: OpenScreen) -> N
 
 
 def test_subtasks_on_a_persons_page(url: str, open_screen: OpenScreen) -> None:
-    page = open_screen(f"{url}/screen/living-room#person-1")
+    page = open_screen(f"{url}/screen/living-room#person-1-today")
 
     card(page, "Vitamin D").locator(".habit-main").tap()
     expect(card(page, "Vitamins")).to_contain_text("1 of 2 subtasks")

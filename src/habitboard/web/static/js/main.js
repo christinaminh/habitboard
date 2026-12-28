@@ -42,10 +42,8 @@ const screen = () => board?.screens.find(item => item.slug === slug) ?? null;
 
 /** The person being shown, or 'everyone'. */
 function selected() {
-  const past = history.parse(location.hash);
-  if (past) return past.personId;
-  const [, id] = location.hash.match(/^#person-(\d+)$/) ?? [];
-  const wanted = id ? Number(id) : location.hash ? null : screen()?.default_person_id;
+  const wanted = history.parse(location.hash)?.personId
+    ?? (location.hash ? null : screen()?.default_person_id);
   return board?.people.some(p => p.id === wanted) ? wanted : 'everyone';
 }
 
@@ -69,7 +67,9 @@ function render() {
   }
   const id = selected();
   const person = board.people.find(p => p.id === id);
-  const past = person && history.parse(location.hash);
+  // A person's page opens on their past days.
+  const page = person && (history.parse(location.hash) ?? history.parse(`#person-${id}`));
+  const past = page && !page.isToday ? page : null;
   if (!past) history.close();
   const content = past ? history.historyView(board, past, render, toast) : person
     ? views.personView(board, person, actions) : views.overview(board, screen(), actions);
@@ -252,6 +252,8 @@ function remove(habitId, personId, ids) {
 const actions = {
   select(id) {
     location.hash = id === 'everyone' ? id : `person-${id}`;
+    history.close(); // Tapping the same person again leads back to this week.
+    render();
   },
 
   chooseScreen() {
@@ -374,6 +376,7 @@ function restartIdleTimer() {
     document.querySelector('dialog')?.close();
     if (location.hash) globalThis.history.replaceState(null, '', location.pathname);
     el('main').scrollTop = 0;
+    history.close();
     render();
     if (loggedIn) {
       loggedIn = false;

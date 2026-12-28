@@ -44,8 +44,8 @@ Habitboard is not a chore list: there is no habit that one person can do on beha
 
 ## Past days
 
-**Past days** on a person's page shows a row for each habit and a column for each day, for a week or a
-month. A filled square is done, an open one is not, and a paler one is partly done. There is no square
+A person's page opens on the last 7 days: a row for each habit and a column for each day. **Month** shows
+a whole month, and **Today** the list for today with reasons and streaks. A filled square is done, an open one is not, and a paler one is partly done. There is no square
 for a day on which the habit was not due, or before it was added. Tap a square in the week to correct it.
 Tapping a day in the month opens its week. Tap a habit's name in the week for its streak.
 
