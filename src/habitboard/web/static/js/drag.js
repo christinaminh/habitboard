@@ -1,5 +1,6 @@
 /** Drag items of a list into another order, or into each other, with a finger or a mouse. */
 import {h} from './dom.js';
+import {letGo} from './touch.js';
 
 const HOLD_MS = 400;
 const STILL_PX = 8; // A finger that moves more than this before the hold is over is scrolling.
@@ -169,6 +170,7 @@ export function draggable(list, {handle, ignore, canNest = () => false, label = 
       }
       dragged = null;
       if (isMoved) ignoreClicks();
+      letGo(); // Show the new order at once.
       onEnd(found && {
         ids: [...others.slice(0, found.index), ...group, ...others.slice(found.index)].map(idOf),
         move: found.parent === parentOf(item) ? null : {habit_id: idOf(item), parent_id: found.parent},

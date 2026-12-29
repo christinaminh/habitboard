@@ -3,7 +3,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, time, timedelta
 
 import pytest
-from playwright.sync_api import Locator, Page, expect
+from playwright.sync_api import Locator, Page, Route, expect
 
 from habitboard.core.habits import Checkbox, Completion, Daily, Rule, TimeOfDay
 from habitboard.core.screens import Night, NightMode
@@ -375,3 +375,52 @@ def test_an_update_does_not_interrupt_dragging(
 
     expect(names(page)).to_have_text(["Water", "Read", "Stretch"])
     expect(cell(page, "Stretch", "Ada")).to_have_class(DONE)
+
+
+@pytest.mark.parametrize("is_tap", [True, False])
+def test_an_update_does_not_move_what_a_finger_is_on(
+    service: BoardService, url: str, open_screen: OpenScreen, is_tap: bool
+) -> None:
+    page = open_screen(f"{url}/screen/living-room")
+    mark = cell(page, "Read", "Ada")
+    expect(mark).to_be_visible()
+    page.wait_for_timeout(300)
+    place = mark.bounding_box()
+    assert place
+    at = {"x": place["x"] + place["width"] / 2, "y": place["y"] + place["height"] / 2}
+    client = page.context.new_cdp_session(page)
+
+    def touch(kind: str, *points: dict[str, float]) -> None:
+        client.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": list(points)})
+
+    touch("touchStart", at)
+    service.complete("elsewhere", 3, 2)  # Its row gets shorter, which moves the mark.
+    page.wait_for_timeout(300)
+    assert mark.bounding_box() == place
+    if not is_tap:
+        touch("touchMove", {"x": 5, "y": 5})
+    touch("touchEnd")
+
+    # Letting go shows the update, and a tap does what it was meant to.
+    expect(cell(page, "Read", "Bo")).to_have_class(DONE)
+    expect(page).to_have_url(f"{url}/screen/living-room")
+    page.wait_for_timeout(300)
+    assert (mark.get_attribute("aria-pressed") == "true") is is_tap
+
+
+def test_a_finger_that_is_there_first_does_not_stop_the_page(
+    service: BoardService, url: str, open_screen: OpenScreen
+) -> None:
+    page = open_screen("about:blank")
+    waiting: list[Route] = []
+    page.route("**/api/v1/events", waiting.append)
+    page.goto(f"{url}/screen/living-room")
+    expect(page.get_by_text("Loading")).to_be_visible()
+    client = page.context.new_cdp_session(page)
+    point = {"x": 300, "y": 900}
+    client.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+
+    waiting[0].continue_()
+
+    expect(page.locator(".board-row").first).to_be_visible()
+    client.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})

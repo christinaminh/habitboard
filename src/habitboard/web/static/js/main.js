@@ -7,6 +7,7 @@ import {askReasons} from './reasons.js';
 import {formatTime, loadStrings, setLocale, t} from './i18n.js';
 import {isHeld, whenFree} from './drag.js';
 import * as swipe from './swipe.js';
+import {isTouching, letGo, whenLifted} from './touch.js';
 import {takeOver, unarchive} from './archive.js';
 import {connect} from './live.js';
 import {keyFor} from './memory.js';
@@ -37,7 +38,7 @@ let online = true;
 let offlineTimer;
 let loggedIn = false;
 let choosing = false;
-let isStale = false; // Not drawn, because a finger was on a habit
+let isStale = false; // Not drawn, because of a finger or because nobody can see it
 let saving = 0;
 let idleTimer;
 let queue = Promise.resolve();
@@ -55,7 +56,8 @@ function selected() {
 }
 
 function render() {
-  isStale = isHeld() || swipe.isSliding() || !shell.visible;
+  const isDrawn = el('clock') !== null; // Until then, a finger has nothing to miss.
+  isStale = isDrawn && isTouching() || isHeld() || swipe.isSliding() || !shell.visible;
   if (isStale) return; // Letting go, or being shown again, draws the page.
   const focused = document.activeElement?.dataset?.key;
   if (!board) {
@@ -415,9 +417,10 @@ const remembered = localStorage.getItem(SCREEN_KEY);
 if (isFrontPage && !shell.isEmbedded && remembered && remembered !== NO_SCREEN) {
   location.replace(`${boardAddress(remembered)}${location.hash}`);
 }
-for (const wait of [whenFree, swipe.whenStill]) wait(() => { if (isStale) render(); });
+for (const wait of [whenFree, swipe.whenStill, whenLifted]) wait(() => { if (isStale) render(); });
 onShell(() => {
   slug = shell.screenId ?? slug;
+  if (!shell.visible) letGo(); // A hidden page may not hear that a finger left.
   if (!board) return;
   choosing = needsChooser();
   render();
