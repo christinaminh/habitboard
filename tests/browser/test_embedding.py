@@ -143,7 +143,8 @@ def test_waiting_for_the_home_screen(
     expect(board(page).locator('.tab[aria-current="page"] .tab-name')).to_have_text("Bo")
     board(page).get_by_role("button", name="Everyone").tap()
     expect(board(page).locator(".board-row").first).to_be_visible()
-    assert said(page, "app:activity") and not said(page, "app:busy")
+    page.wait_for_function("received.some(m => m.type === 'app:activity')")
+    assert not said(page, "app:busy")
 
 
 def test_activity_is_only_what_people_do(home: str, open_screen: OpenScreen) -> None:
@@ -157,6 +158,8 @@ def test_activity_is_only_what_people_do(home: str, open_screen: OpenScreen) -> 
 
     for name in ("Bo", "Everyone", "Ada"):
         board(page).get_by_role("button", name=name, exact=True).tap()
+    page.wait_for_function("received.some(m => m.type === 'app:activity')")
+    page.wait_for_timeout(200)
     assert len(said(page, "app:activity")) == 1  # At most once every 10 seconds
 
 

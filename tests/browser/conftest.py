@@ -1,10 +1,11 @@
 import os
 from collections.abc import Callable, Iterator
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from playwright.sync_api import Browser, Locator, Page, expect, sync_playwright
+from playwright.sync_api import Browser, Error, Locator, Page, expect, sync_playwright
 
 from habitboard.core.habits import Checkbox, Count, Daily, Rule
 from habitboard.core.household import Household
@@ -70,6 +71,11 @@ def open_screen(browser: Browser) -> Iterator[OpenScreen]:
 
     yield open_page
     for context in contexts:
+        for frame in (frame for page in context.pages for frame in page.frames):
+            # Pytest shows this only if the test failed.
+            with suppress(Error):
+                text = frame.evaluate("document.body.innerText")
+                print(f"--- {frame.url}\n{text[:800]}")
         context.close()
     assert errors == []
 
