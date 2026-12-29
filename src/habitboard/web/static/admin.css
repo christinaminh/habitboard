@@ -7,6 +7,7 @@ h1 { margin: .4rem 0 .8rem; font-size: 1.6rem; line-height: 1.2; }
 h2 { margin: 1.6rem 0 .6rem; font-size: 1.05rem; color: var(--muted); }
 p { margin: .4rem 0 .8rem; }
 a { color: inherit; }
+.to-board { display: inline-flex; align-items: center; min-width: var(--touch); min-height: var(--touch); }
 
 #nav {
   position: sticky; top: 0; z-index: 1;

@@ -60,6 +60,13 @@
 :root, [style*="--own"] { --person-ink: light-dark(var(--person), color-mix(in srgb, var(--person) 60%, white)); }
 :root[data-home-theme="light"] { color-scheme: light; }
 :root:is([data-home-theme="dark"], [data-home-theme="night"]) { color-scheme: dark; }
+/* People's own colors are made for white cards. Lighter ones stand out on a home screen's dark ones. */
+[data-home-theme="dark"] [style*="--own"] {
+  --person: color-mix(in srgb, var(--own) 50%, white);
+  --person: oklch(from var(--own) .74 min(c, .13) h);
+  --on-person: var(--bg);
+  --person-ink: var(--person);
+}
 /* People's own colors would shine in a dark room. Equally dark ones keep the words on them readable. */
 [data-home-theme="night"] [style*="--own"] {
   --person: color-mix(in srgb, var(--own) 35%, #070504);

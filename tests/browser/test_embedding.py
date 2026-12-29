@@ -297,6 +297,9 @@ def test_everything_can_be_read_and_touched_on_a_display(
 ) -> None:
     service.complete("a-done-habit", 1, 1)
     service.complete("a-shared-habit", 3, 1)
+    rule = Rule(service.today(), Daily(), Checkbox())
+    part = service.store.add_habit("Magnesium", 1, rule, icon="*", sort_order=10)
+    service.order_habits([], Move(part.id, 1))
     page = at_size(open_screen, f"{home}/{'?night' if theme == 'night' else ''}", size)
     if theme == "dark":
         page.locator("#theme").tap()
@@ -314,6 +317,47 @@ def test_everything_can_be_read_and_touched_on_a_display(
     board(page).get_by_label("Name", exact=True).tap()
     expect(board(page).locator("#keyboard")).to_be_visible()
     assert page.frames[1].evaluate(CHECK, [64, 22]) == NOTHING
+
+    page.frames[1].evaluate("location.hash = 'people'")
+    expect(board(page).get_by_role("button", name="Log in")).to_be_visible()
+    assert page.frames[1].evaluate(CHECK, [64, 22]) == NOTHING
+
+
+def test_peoples_colors_stand_out_on_dark_cards(home: str, open_screen: OpenScreen) -> None:
+    page = open_screen(home)
+    page.locator("#theme").tap()
+    expect(board(page).locator("html")).to_have_attribute("data-home-theme", "dark")
+
+    faint = page.frames[1].evaluate(
+        """async () => {
+            const {COLORS} = await import('/habits/static/js/admin/forms.js');
+            const cards = {bg: '#18223a', surface: '#232f4c', 'surface-2': '#34425f'};
+            for (const [name, color] of Object.entries(cards)) {
+              document.documentElement.style.setProperty(`--home-color-${name}`, color);
+            }
+            const canvas = document.createElement('canvas').getContext('2d');
+            const light = color => {
+              canvas.fillStyle = color;
+              canvas.fillRect(0, 0, 1, 1);
+              const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data]
+                .map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+              return .2126 * r + .7152 * g + .0722 * b;
+            };
+            const contrast = (one, other) => {
+              const [low, high] = [light(one), light(other)].sort((a, b) => a - b);
+              return (high + .05) / (low + .05);
+            };
+            const mark = document.body.appendChild(document.createElement('i'));
+            return [...COLORS, '#000000', '#ffffff'].flatMap(color => {
+              mark.style = `--own: ${color}; background: var(--person); color: var(--on-person)`;
+              const {backgroundColor, color: words} = getComputedStyle(mark);
+              return [...Object.values(cards).map(card => [card, 3]), [words, 4.5]]
+                .filter(([other, least]) => contrast(backgroundColor, other) < least)
+                .map(([other]) => [color, other, contrast(backgroundColor, other)]);
+            });
+        }"""
+    )
+    assert faint == []
 
 
 def test_a_phone_needs_less_room(home: str, open_screen: OpenScreen) -> None:

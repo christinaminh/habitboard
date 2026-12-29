@@ -136,7 +136,7 @@ function loginPage(reason, then) {
     form(async () => app.signedIn(await api.login(password.value), then),
       field(t('password'), password), h('div', {class: 'actions'}, submit(t('log_in')))),
     h('p', {class: 'muted'}, t('forgot_password')),
-    h('p', {}, h('a', {'data-to-board': '', href: board}, t('back_to_board'))),
+    h('p', {}, h('a', {class: 'to-board', 'data-to-board': '', href: board}, t('back_to_board'))),
   ];
 }
 

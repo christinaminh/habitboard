@@ -210,7 +210,7 @@ h3 { margin: 1.3rem 0 .5rem; font-size: 1rem; color: var(--muted); }
 .habit:has(.fold) .habit-text { padding-right: 2.8rem; }
 .grid-label { display: flex; min-width: 0; }
 .grid-label .grid-name { flex: 1; }
-.grid-label .fold { min-width: max(2.2rem, var(--touch)); min-height: 0; padding: 0 .2rem; }
+.grid-label .fold { min-width: max(2.2rem, var(--touch)); min-height: var(--touch); padding: 0 .2rem; }
 .minus {
   flex: none; width: 3.4rem; font-size: 1.8rem;
   border-left: .1rem solid var(--line); color: var(--muted);

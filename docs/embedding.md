@@ -94,8 +94,8 @@ out of the frame.
 The board loads `/shared/theme.css` when it is embedded, and uses the `--home-*` names from it. The names
 and their usual values are at the top of
 [base.css](../src/habitboard/web/static/base.css). Every one is optional, and so is the file.
-The board sets `data-home-theme` to `light`, `dark` or `night` on its `<html>`. At night it uses darker
-versions of people's own colors.
+The board sets `data-home-theme` to `light`, `dark` or `night` on its `<html>`. In the dark theme it
+uses lighter versions of people's own colors, and at night darker ones.
 
 In a frame, no words are smaller than 22 px and nothing to touch is smaller than 64 px if the page asks
 for a text size of 24 px. On a phone, with 16 px, they are at least 16 px and 48 px.
